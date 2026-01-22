@@ -1,0 +1,13 @@
+
+{
+  "appId": "com.munther.smartcashpro",
+  "appName": "Smart Cash Pro",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

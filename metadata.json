@@ -1,0 +1,10 @@
+
+{
+  "name": "Smart Cash Pro",
+  "description": "النظام الاحترافي لإدارة محافظ الدفع الإلكتروني والسيولة النقدية، يتميز بمراقبة الحدود والذكاء الاصطناعي مالي.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
