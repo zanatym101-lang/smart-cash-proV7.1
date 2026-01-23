@@ -12,7 +12,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 
-const DEFAULT_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "760997063718-bmu7la560qigd3e2avfum63dd1sfefpf.apps.googleusercontent.com";
+const DEFAULT_CLIENT_ID = "760997063718-bmu7la560qigd3e2avfum63dd1sfefpf.apps.googleusercontent.com";
 const MASTER_DEV_PIN = "1985"; 
 const BACKUP_FOLDER = "Mozerforsoftware";
 
