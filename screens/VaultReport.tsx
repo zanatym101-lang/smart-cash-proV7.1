@@ -1,12 +1,13 @@
-
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../store/AppContext';
 import { 
   ArrowDownLeft, ArrowUpRight, History, Landmark, TrendingDown, TrendingUp, 
   ChevronRight, Calendar, Edit2, Trash2, X, Sliders, FileText, Download, 
-  Clock, AlertCircle, RefreshCw, BarChart3, ArrowRightLeft, PieChart, Zap
+  Clock, AlertCircle, RefreshCw, BarChart3, ArrowRightLeft, PieChart, Zap,
+  Info, Wallet as WalletIcon, Hash, StickyNote, CheckCircle2
 } from 'lucide-react';
 import { VaultLog, TransactionStatus, TransactionType } from '../types';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 interface VaultReportProps {
   onBack: () => void;
@@ -19,11 +20,22 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
   } = useApp();
   
   const [editingLog, setEditingLog] = useState<VaultLog | null>(null);
+  const [selectedDetailItem, setSelectedDetailItem] = useState<any | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
   const [editForm, setEditForm] = useState({
     amount: '',
     reason: '',
     type: 'in' as 'in' | 'out' | 'adjust'
   });
+
+  const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
+    try {
+      if (window.hasOwnProperty('Capacitor')) {
+        await Haptics.impact({ style });
+      }
+    } catch (e) {}
+  };
 
   // حسابات الوردية اليومية
   const dailyStats = useMemo(() => {
@@ -47,6 +59,16 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
       id: t.id,
       timestamp: t.timestamp,
       amount: t.type === TransactionType.RECEPTION ? (t.amount - t.profit) : (t.amount + t.fee + t.profit),
+      
+      // تفاصيل إضافية للعرض
+      originalAmount: t.amount,
+      fee: t.fee,
+      profit: t.profit,
+      walletId: t.walletId,
+      walletName: wallets.find(w => w.id === t.walletId)?.name || 'محفظة محذوفة',
+      recipientNumber: t.recipientNumber,
+      transactionType: t.type,
+
       reason: `${t.type}: ${t.recipientNumber}`,
       type: t.type === TransactionType.RECEPTION ? 'out' : 'in',
       isTransaction: true,
@@ -55,26 +77,42 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
     }));
 
     return [...logs, ...txs].sort((a, b) => b.timestamp - a.timestamp);
-  }, [vaultLogs, transactions]);
+  }, [vaultLogs, transactions, wallets]);
 
-  const groupedHistory = unifiedHistory.reduce((acc: { [key: string]: typeof unifiedHistory }, item) => {
+  const groupedHistory = unifiedHistory.reduce<Record<string, any[]>>((acc, item) => {
     const date = new Date(item.timestamp).toLocaleDateString('ar-EG');
     if (!acc[date]) acc[date] = [];
     acc[date].push(item);
     return acc;
   }, {});
 
-  const handleOpenEdit = (log: any) => {
+  const handleOpenEdit = (e: React.MouseEvent, log: any) => {
+    e.stopPropagation();
     if (log.isTransaction) {
       alert("هذا السجل ناتج عن عملية محفظة، يرجى تعديله من شاشة السجل العام.");
       return;
     }
+    triggerHaptic();
     setEditingLog(log as VaultLog);
     setEditForm({
       amount: log.amount.toString(),
       reason: log.reason,
       type: log.type as 'in' | 'out' | 'adjust'
     });
+  };
+
+  const handleRequestDelete = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    triggerHaptic(ImpactStyle.Heavy);
+    setDeleteConfirmId(id);
+  };
+
+  const executeDelete = () => {
+    if (deleteConfirmId) {
+      deleteVaultLog(deleteConfirmId);
+      setDeleteConfirmId(null);
+      triggerHaptic(ImpactStyle.Medium);
+    }
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -215,10 +253,14 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
           <div className="space-y-3">
             {Object.entries(groupedHistory).slice(0, 1).map(([date, items]) => (
               <div key={date} className="space-y-3">
-                {items.map((item: any) => (
-                  <div key={item.id} className={`bg-white p-4 rounded-3xl border shadow-sm flex items-center justify-between transition-all ${
-                    item.status === TransactionStatus.PENDING ? 'border-amber-200 bg-amber-50/30' : 'border-slate-100'
-                  }`}>
+                {(items as any[]).map((item: any) => (
+                  <div 
+                    key={item.id} 
+                    onClick={() => { triggerHaptic(); setSelectedDetailItem(item); }}
+                    className={`bg-white p-4 rounded-3xl border shadow-sm flex items-center justify-between transition-all active:scale-95 cursor-pointer ${
+                      item.status === TransactionStatus.PENDING ? 'border-amber-200 bg-amber-50/30' : 'border-slate-100'
+                    }`}
+                  >
                     <div className="flex items-center gap-3">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
                         item.type === 'in' ? 'bg-emerald-50 text-emerald-600' : 
@@ -228,8 +270,9 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
                          item.type === 'out' ? <ArrowUpRight size={18} /> : <Sliders size={18} />}
                       </div>
                       <div>
-                        <p className="text-xs font-black text-slate-800">{item.reason}</p>
+                        <p className="text-xs font-black text-slate-800 line-clamp-1">{item.reason}</p>
                         <p className="text-[9px] text-slate-400 font-bold">{new Date(item.timestamp).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</p>
+                        {item.isTransaction && <span className="text-[8px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 font-bold">عملية محفظة</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -243,9 +286,14 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
                         </p>
                       </div>
                       {!item.isTransaction && (
-                        <button onClick={() => handleOpenEdit(item)} className="p-2 text-slate-300 hover:text-emerald-600 transition-colors">
-                          <Edit2 size={14} />
-                        </button>
+                        <div className="flex gap-1">
+                          <button onClick={(e) => handleOpenEdit(e, item)} className="p-2 bg-slate-50 rounded-lg text-blue-500 hover:bg-blue-100 transition-colors">
+                            <Edit2 size={14} />
+                          </button>
+                          <button onClick={(e) => handleRequestDelete(e, item.id)} className="p-2 bg-slate-50 rounded-lg text-red-500 hover:bg-red-100 transition-colors">
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -270,6 +318,107 @@ const VaultReport: React.FC<VaultReportProps> = ({ onBack }) => {
             </div>
             <button type="submit" className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black shadow-lg active:scale-95 transition-all mt-4">حفظ التعديلات</button>
           </form>
+        </div>
+      )}
+
+      {/* مودال تأكيد الحذف */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-white rounded-[2.5rem] p-8 w-full max-w-xs text-center space-y-6 shadow-2xl scale-in-center">
+            <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto">
+              <AlertCircle size={32} />
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-lg font-black text-slate-800">حذف السجل؟</h3>
+              <p className="text-[10px] text-slate-400 font-bold">سيتم حذف هذا السجل اليدوي وعكس تأثيره المالي على الخزنة فوراً.</p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={executeDelete} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black text-[11px] shadow-lg shadow-red-100 active:scale-95 transition-all">نعم، حذف</button>
+              <button onClick={() => setDeleteConfirmId(null)} className="flex-1 py-4 bg-slate-100 text-slate-500 rounded-2xl font-black text-[11px] active:scale-95 transition-all">تراجع</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* مودال التفاصيل الكاملة */}
+      {selectedDetailItem && (
+        <div className="fixed inset-0 z-[120] flex items-end justify-center sm:items-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-sm rounded-[2.5rem] p-6 space-y-6 shadow-2xl animate-in slide-in-from-bottom-10 duration-300">
+             <div className="flex justify-between items-start">
+               <div>
+                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">تفاصيل العملية</p>
+                 <h3 className="text-2xl font-black text-slate-800">{selectedDetailItem.reason}</h3>
+               </div>
+               <button onClick={() => setSelectedDetailItem(null)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800"><X size={20}/></button>
+             </div>
+
+             <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-3xl border border-slate-100">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-lg ${
+                   selectedDetailItem.type === 'in' ? 'bg-emerald-500' : 
+                   selectedDetailItem.type === 'out' ? 'bg-red-500' : 'bg-blue-500'
+                }`}>
+                   {selectedDetailItem.type === 'in' ? <ArrowDownLeft size={24} /> : 
+                    selectedDetailItem.type === 'out' ? <ArrowUpRight size={24} /> : <Sliders size={24} />}
+                </div>
+                <div>
+                   <p className="text-[9px] font-bold text-slate-400 uppercase">القيمة الصافية للكاش</p>
+                   <p className={`text-xl font-black ${
+                      selectedDetailItem.type === 'in' ? 'text-emerald-600' : 
+                      selectedDetailItem.type === 'out' ? 'text-red-600' : 'text-blue-600'
+                   }`}>
+                      {selectedDetailItem.type === 'in' ? '+' : selectedDetailItem.type === 'out' ? '-' : ''}{selectedDetailItem.amount.toLocaleString()} <span className="text-xs text-slate-400">ج.م</span>
+                   </p>
+                </div>
+             </div>
+
+             {/* شبكة التفاصيل */}
+             <div className="space-y-3">
+               <div className="flex justify-between items-center p-3 bg-white border border-slate-100 rounded-2xl">
+                  <div className="flex items-center gap-2 text-slate-400"><Clock size={16}/><span className="text-[10px] font-bold">التوقيت</span></div>
+                  <span className="text-xs font-black text-slate-800">{new Date(selectedDetailItem.timestamp).toLocaleString('ar-EG')}</span>
+               </div>
+               
+               {selectedDetailItem.isTransaction ? (
+                 <>
+                   <div className="flex justify-between items-center p-3 bg-white border border-slate-100 rounded-2xl">
+                      <div className="flex items-center gap-2 text-slate-400"><Hash size={16}/><span className="text-[10px] font-bold">رقم العملية</span></div>
+                      <span className="text-[10px] font-mono font-bold text-slate-600">{selectedDetailItem.id.slice(-8)}</span>
+                   </div>
+                   <div className="flex justify-between items-center p-3 bg-white border border-slate-100 rounded-2xl">
+                      <div className="flex items-center gap-2 text-slate-400"><WalletIcon size={16}/><span className="text-[10px] font-bold">المحفظة</span></div>
+                      <span className="text-xs font-black text-slate-800">{selectedDetailItem.walletName}</span>
+                   </div>
+                   <div className="flex justify-between items-center p-3 bg-white border border-slate-100 rounded-2xl">
+                      <div className="flex items-center gap-2 text-slate-400"><Zap size={16}/><span className="text-[10px] font-bold">مبلغ التحويل الأصلي</span></div>
+                      <span className="text-xs font-black text-slate-800">{selectedDetailItem.originalAmount.toLocaleString()} ج.م</span>
+                   </div>
+                   <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 bg-red-50 border border-red-100 rounded-2xl text-center">
+                         <p className="text-[9px] font-bold text-red-400 uppercase">رسوم خصم</p>
+                         <p className="text-sm font-black text-red-700">{selectedDetailItem.fee} ج.م</p>
+                      </div>
+                      <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-2xl text-center">
+                         <p className="text-[9px] font-bold text-emerald-400 uppercase">ربح صافي</p>
+                         <p className="text-sm font-black text-emerald-700">{selectedDetailItem.profit} ج.م</p>
+                      </div>
+                   </div>
+                   {selectedDetailItem.notes && (
+                     <div className="p-3 bg-amber-50 border border-amber-100 rounded-2xl">
+                        <p className="text-[9px] font-bold text-amber-400 uppercase mb-1 flex items-center gap-1"><StickyNote size={10}/> ملاحظات</p>
+                        <p className="text-xs font-bold text-amber-800 leading-relaxed">{selectedDetailItem.notes}</p>
+                     </div>
+                   )}
+                 </>
+               ) : (
+                 <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl text-center">
+                    <p className="text-[10px] font-bold text-slate-400 mb-1">نوع السجل</p>
+                    <span className="inline-flex items-center gap-1 bg-slate-200 text-slate-600 px-3 py-1 rounded-full text-[10px] font-black">
+                       <CheckCircle2 size={10} /> سجل يدوي (Manual Log)
+                    </span>
+                 </div>
+               )}
+             </div>
+          </div>
         </div>
       )}
     </div>

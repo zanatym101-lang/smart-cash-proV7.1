@@ -1,9 +1,9 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { TransactionType, TransactionStatus, Provider } from '../types';
 import { Check, User, MessageSquare, Clock, AlertTriangle, ArrowRightLeft, Info, Landmark, Users, ChevronDown } from 'lucide-react';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Contacts } from '@capacitor-community/contacts';
 
 const TransferForm: React.FC = () => {
   const { wallets, addTransaction, numberHistory } = useApp();
@@ -91,6 +91,44 @@ const TransferForm: React.FC = () => {
     } catch (e) {}
   };
 
+  // Contacts Integration
+  const handlePickContact = async () => {
+    triggerHaptic();
+    try {
+      // Check/Request permission
+      const perm = await Contacts.requestPermissions();
+      if (perm.contacts !== 'granted') {
+        alert('يجب منح صلاحية الوصول لجهات الاتصال');
+        return;
+      }
+
+      const result = await Contacts.pickContact({
+        projection: { name: true, phones: true }
+      });
+
+      if (result && result.contact && result.contact.phones && result.contact.phones.length > 0) {
+        let rawNumber = result.contact.phones[0].number || '';
+        // Normalize number: remove spaces, dashes, +20
+        let cleanNumber = rawNumber.replace(/\s/g, '').replace(/-/g, '');
+        if (cleanNumber.startsWith('+20')) {
+          cleanNumber = cleanNumber.replace('+20', '0');
+        }
+        
+        // Basic validation for Egyptian numbers
+        if (cleanNumber.length >= 11) {
+           setRecipient(cleanNumber);
+           if (result.contact.name?.display) {
+             setNotes(`عميل: ${result.contact.name.display}`);
+           }
+        } else {
+           setRecipient(cleanNumber);
+        }
+      }
+    } catch (error) {
+      console.log('User cancelled or error:', error);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!walletId || !amount) return; 
@@ -171,7 +209,7 @@ const TransferForm: React.FC = () => {
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">رقم الهاتف</label>
               <button 
                 type="button" 
-                onClick={() => { triggerHaptic(); }}
+                onClick={handlePickContact}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 rounded-xl text-[10px] font-black text-emerald-700 hover:bg-emerald-100 transition-colors"
               >
                 <Users size={14} /> جهات الاتصال

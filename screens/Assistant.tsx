@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { getFinancialInsight } from '../services/geminiService';
@@ -12,8 +11,11 @@ interface Message {
 
 const Assistant: React.FC = () => {
   const context = useApp();
+  // استخدام البيانات الحالية من السياق
+  const { userName, storeName } = context;
+
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', content: 'مرحباً بك في مساعد "أبو الحاج" الذكي. كيف يمكنني مساعدتك في إدارة حساباتك اليوم؟' }
+    { role: 'assistant', content: `مرحباً بك يا ${userName} في مساعد "${storeName}" الذكي. كيف يمكنني مساعدتك في إدارة حساباتك اليوم؟` }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -55,7 +57,7 @@ const Assistant: React.FC = () => {
           </div>
           <div>
             <h2 className="text-sm font-bold text-slate-800">المساعد الذكي</h2>
-            <p className="text-[10px] text-emerald-500 font-medium tracking-widest uppercase">AI Assistant v2.5</p>
+            <p className="text-[10px] text-emerald-500 font-medium tracking-widest uppercase">AI Assistant v3.0</p>
           </div>
         </div>
       </div>
@@ -70,7 +72,8 @@ const Assistant: React.FC = () => {
             }`}>
               <div className="flex items-center gap-2 mb-1.5 opacity-60 text-[9px] font-black uppercase">
                 {msg.role === 'user' ? <User size={10} /> : <Bot size={10} />}
-                <span>{msg.role === 'user' ? 'أنت' : 'أبو الحاج'}</span>
+                {/* جعل الاسم ديناميكي بدلاً من ثابت */}
+                <span>{msg.role === 'user' ? 'أنت' : 'المساعد الذكي'}</span>
               </div>
               <p className="leading-relaxed whitespace-pre-wrap font-medium">{msg.content}</p>
             </div>
