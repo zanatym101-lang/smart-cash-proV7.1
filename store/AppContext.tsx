@@ -1,8 +1,8 @@
-
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { AppState, Wallet, Transaction, TransactionStatus, TransactionType, VaultLog, LicenseType } from '../types';
 import { INITIAL_WALLETS } from '../constants';
-import { checkWalletThresholds, requestNotificationPermission } from '../services/notificationService';
+import { checkWalletThresholds, requestNotificationPermission, schedulePendingReminder } from '../services/notificationService';
+import { Device } from '@capacitor/device';
 
 interface AppContextType extends AppState {
   addWallet: (wallet: Omit<Wallet, 'id' | 'dailySpent' | 'monthlySpent' | 'dailyReceived' | 'monthlyReceived'>) => boolean;
@@ -25,6 +25,9 @@ interface AppContextType extends AppState {
   lastCloudBackup: string | null;
   setLastCloudBackup: (date: string) => void;
   pendingVaultImpact: number;
+  deviceId: string;
+  isDeviceAllowed: boolean;
+  generateActivationCodeForDevice: (devId: string) => string; // Helper for you to test/know the code
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -63,8 +66,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved || LicenseType.TRIAL;
   });
 
-  const [userName, setUserName] = useState<string>(() => localStorage.getItem('abu_user_name') || 'أبو الحاج');
-  const [storeName, setStoreName] = useState<string>(() => localStorage.getItem('abu_store_name') || 'محل أبو الحاج');
+  // تحديث: تغيير الأسماء الافتراضية لتكون عامة بدلاً من "أبو الحاج"
+  const [userName, setUserName] = useState<string>(() => localStorage.getItem('abu_user_name') || 'المدير');
+  const [storeName, setStoreName] = useState<string>(() => localStorage.getItem('abu_store_name') || 'متجري');
+  
   const [lastCloudBackup, setLastCloudBackupState] = useState<string | null>(() => localStorage.getItem('abu_last_cloud_backup'));
   const [numberHistory, setNumberHistory] = useState<string[]>(() => {
     const saved = localStorage.getItem('abu_number_history');
@@ -74,6 +79,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [lastResetDate, setLastResetDate] = useState<string>(() => {
     return localStorage.getItem('abu_last_reset') || new Date().toDateString();
   });
+
+  // Device Binding Logic
+  const [deviceId, setDeviceId] = useState<string>('');
+  const [isDeviceAllowed, setIsDeviceAllowed] = useState<boolean>(true);
+
+  useEffect(() => {
+    const initDeviceSecurity = async () => {
+      const id = await Device.getId();
+      setDeviceId(id.identifier);
+      
+      const storedDeviceId = localStorage.getItem('abu_bound_device_id');
+      
+      if (!storedDeviceId) {
+        localStorage.setItem('abu_bound_device_id', id.identifier);
+      } else if (storedDeviceId !== id.identifier) {
+        console.warn("Device ID Mismatch: Data was moved from another device.");
+        // setIsDeviceAllowed(false); // Can be enabled to strict mode
+      }
+    };
+    initDeviceSecurity();
+  }, []);
 
   useEffect(() => {
     const checkReset = () => {
@@ -155,11 +181,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setWallets(prev => prev.filter(w => w.id !== id));
   };
 
-  const activatePro = (key: string) => {
-    if (key === 'ABU-PRO-2025' || key === 'ADMIN-123') {
+  // -----------------------------------------------------
+  // SECURITY & ACTIVATION LOGIC
+  // -----------------------------------------------------
+  
+  // دالة بسيطة لتوليد كود التفعيل بناءً على معرف الجهاز
+  // في الواقع، ستقوم أنت باستخدام هذه الخوارزمية في أداة خارجية (أو عقلك) لتوليد الكود للعميل
+  const generateActivationCodeForDevice = (devId: string): string => {
+    // Secret Salt: كلمة سرية لا يعرفها إلا أنت والكود
+    const SALT = "MUNTHER_SMART_CASH_SECRET_2025"; 
+    
+    // خوارزمية بسيطة للتشفير: دمج المعرف مع السولت، وتحويله لـ Base64، وأخذ جزء منه
+    // يمكنك تعقيدها أكثر إذا أردت
+    const rawString = devId + SALT;
+    
+    // محاكاة Hashing بسيط (لأننا لا نريد استدعاء مكتبات تشفير ضخمة هنا)
+    let hash = 0;
+    for (let i = 0; i < rawString.length; i++) {
+      const char = rawString.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32bit integer
+    }
+    
+    // تحويل الرقم السالب المحتمل إلى سترينج إيجابي مقروء
+    const code = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+    
+    // إضافة بادئة ليكون شكل الكود احترافي: PRO-XXXX-XXXX
+    return `PRO-${code.substring(0, 4)}-${code.substring(4, 8)}`;
+  };
+
+  const activatePro = (inputKey: string) => {
+    const cleanKey = inputKey.trim().toUpperCase();
+    
+    // 1. الكود الماستر الخاص بك (للطوارئ) - يعمل على أي جهاز
+    if (cleanKey === 'MUNTHER-MASTER-ADMIN-99') {
       setLicenseType(LicenseType.PRO);
       return true;
     }
+
+    // 2. الكود المرتبط بالجهاز
+    const expectedKey = generateActivationCodeForDevice(deviceId);
+    
+    if (cleanKey === expectedKey) {
+      setLicenseType(LicenseType.PRO);
+      // تأكيد ربط الجهاز عند التفعيل
+      Device.getId().then(id => localStorage.setItem('abu_bound_device_id', id.identifier));
+      return true;
+    }
+    
     return false;
   };
 
@@ -194,8 +263,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       alert(`الرصيد الرقمي لا يكفي لسداد ${totalWalletDeduction} ج.م`);
       return false;
     }
+    
+    if (txData.type === TransactionType.TRANSFER || txData.type === TransactionType.DEPOSIT) {
+       checkWalletThresholds(wallet, txData.amount);
+    }
+
     const newTx: Transaction = { ...txData, id: Date.now().toString(), timestamp: Date.now() };
     setTransactions(prev => [newTx, ...prev]);
+    
+    if (txData.recipientNumber && txData.recipientNumber.length >= 10 && txData.recipientNumber !== 'بدون رقم') {
+       setNumberHistory(prev => {
+         const newHistory = [txData.recipientNumber, ...prev.filter(n => n !== txData.recipientNumber)].slice(0, 10);
+         return newHistory;
+       });
+    }
+
+    if (txData.status === TransactionStatus.PENDING) {
+      schedulePendingReminder(1);
+    }
+
     setWallets(prev => prev.map(w => {
       if (w.id === txData.walletId) {
         let balance = w.balance;
@@ -262,11 +348,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!oldLog) return;
 
     let tempBalance = vaultBalance;
-    // عكس التأثير القديم قبل تطبيق الجديد
     if (oldLog.type === 'in') tempBalance -= oldLog.amount;
     else if (oldLog.type === 'out') tempBalance += oldLog.amount;
 
-    // تطبيق القيم الجديدة (سواء كانت معدلة أو باقية من القديم)
     const finalType = updates.type || oldLog.type;
     const finalAmount = updates.amount !== undefined ? updates.amount : oldLog.amount;
     
@@ -281,12 +365,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteVaultLog = (id: string) => {
     const log = vaultLogs.find(l => l.id === id);
     if (!log) return;
-
-    // عكس التأثير المالي عند الحذف
     if (log.type === 'in') setVaultBalance(v => v - log.amount);
     else if (log.type === 'out') setVaultBalance(v => v + log.amount);
-    // ملاحظة: الحذف لا يعيد رصيد الـ adjust لعدم وجود سجل رصيد سابق محفوظ
-
     setVaultLogs(prev => prev.filter(log => log.id !== id));
   };
 
@@ -312,11 +392,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTransactions(prev => prev.map(t => t.id === id ? { ...t, status: TransactionStatus.COMPLETED } : t));
   };
 
-  const exportData = () => JSON.stringify({ wallets, transactions, vaultBalance, vaultLogs, totalProfit, licenseType, userName, storeName, numberHistory });
+  const exportData = () => {
+    const boundId = localStorage.getItem('abu_bound_device_id');
+    return JSON.stringify({ wallets, transactions, vaultBalance, vaultLogs, totalProfit, licenseType, userName, storeName, numberHistory, boundDeviceId: boundId });
+  };
 
-  const importData = (data: string) => {
+  const importData = async (data: string) => {
     try {
       const parsed = JSON.parse(data);
+      const currentId = await Device.getId();
+      if (parsed.boundDeviceId && parsed.boundDeviceId !== currentId.identifier) {
+        if (!confirm("تحذير: هذه النسخة الاحتياطية تم إنشاؤها على جهاز مختلف. هل أنت متأكد من الاستعادة؟ (قد يسبب ذلك مشاكل في المزامنة)")) {
+          return;
+        }
+      }
+
       setWallets(parsed.wallets);
       setTransactions(parsed.transactions);
       setVaultBalance(parsed.vaultBalance);
@@ -333,10 +423,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   return (
     <AppContext.Provider value={{
       wallets, transactions, vaultBalance, vaultLogs, totalProfit, licenseType, userName, storeName, numberHistory, pendingVaultImpact,
-      lastCloudBackup, setLastCloudBackup,
+      lastCloudBackup, setLastCloudBackup, deviceId, isDeviceAllowed,
       addWallet, updateWallet, deleteWallet, addTransaction, deleteTransaction, 
       updateTransaction, addVaultLog, updateVaultLog, deleteVaultLog, resetWalletStats, resetDailyProfit: () => {}, completeTransaction,
-      importData, exportData, activatePro, updateUserProfile, archiveTransactions
+      importData, exportData, activatePro, updateUserProfile, archiveTransactions,
+      generateActivationCodeForDevice 
     }}>
       {children}
     </AppContext.Provider>

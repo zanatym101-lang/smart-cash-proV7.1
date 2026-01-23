@@ -1,27 +1,28 @@
-
 import React, { useRef, useState, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { 
   Download, Upload, Cloud, Database, ShieldCheck, ChevronLeft, 
-  AlertCircle, Lock, Crown, Key, Save, RefreshCw, LogIn, LogOut,
+  AlertCircle, Lock, Crown, Key, RefreshCw, LogIn, LogOut,
   MessageCircle, Phone, Globe, Award, ExternalLink, Mail, X, UserCircle, Store, Terminal, Cpu, Zap, Trash2, Eye, ShieldAlert, FileJson, CheckCircle2, FileUp, FileDown,
   Server, Infinity, BarChart4, Headphones, Info, BookOpen, HelpCircle, ChevronDown, Check, MousePointer2, Calculator, Landmark, History, ArrowRightLeft, Sparkles, PieChart,
-  Edit2, TrendingUp, TrendingDown, TrendingUp as Up, TrendingDown as Down, ArrowUpRight, ArrowDownLeft, PlusCircle, Edit3, Clock
+  Edit2, TrendingUp, TrendingDown, TrendingUp as Up, TrendingDown as Down, ArrowUpRight, ArrowDownLeft, PlusCircle, Edit3, Clock, FolderSymlink, Smartphone, Copy
 } from 'lucide-react';
 import { LicenseType } from '../types';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Capacitor } from '@capacitor/core';
 
 const DEFAULT_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "760997063718-bmu7la560qigd3e2avfum63dd1sfefpf.apps.googleusercontent.com";
 const MASTER_DEV_PIN = "1985"; 
+const BACKUP_FOLDER = "Mozerforsoftware";
 
 const Settings: React.FC = () => {
-  const { exportData, importData, activatePro, licenseType, userName, storeName, updateUserProfile, lastCloudBackup, setLastCloudBackup } = useApp();
+  const { exportData, importData, activatePro, licenseType, userName, storeName, updateUserProfile, lastCloudBackup, setLastCloudBackup, deviceId, generateActivationCodeForDevice } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [showImportConfirm, setShowImportConfirm] = useState<string | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showFeaturesModal, setShowFeaturesModal] = useState(false);
-  const [showGuideModal, setShowGuideModal] = useState(false);
   const [proKey, setProKey] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'uploading' | 'downloading' | 'success' | 'error'>('idle');
@@ -35,8 +36,11 @@ const Settings: React.FC = () => {
   const [tapCount, setTapCount] = useState(0);
   const [showPinPrompt, setShowPinPrompt] = useState(false);
   const [enteredPin, setEnteredPin] = useState('');
-  
-  const [customClientId, setCustomClientId] = useState(localStorage.getItem('custom_google_client_id') || DEFAULT_CLIENT_ID);
+  const [copiedId, setCopiedId] = useState(false);
+
+  // Admin Generator State
+  const [adminInputId, setAdminInputId] = useState('');
+  const [generatedAdminCode, setGeneratedAdminCode] = useState('');
 
   const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
     try {
@@ -70,31 +74,20 @@ const Settings: React.FC = () => {
     }
   };
 
-  const saveCustomSettings = () => {
-    localStorage.setItem('custom_google_client_id', customClientId);
-    alert("تم حفظ الإعدادات ✅ سيتم تحديث التطبيق الآن.");
-    window.location.reload();
+  const handleGenerateCode = () => {
+    if (!adminInputId.trim()) return;
+    const code = generateActivationCodeForDevice(adminInputId.trim());
+    setGeneratedAdminCode(code);
+    triggerHaptic(ImpactStyle.Medium);
   };
 
-  const forceActivatePro = () => {
-    activatePro('ADMIN-123');
-    alert("تم تفعيل النسخة الاحترافية بنجاح 👑");
-  };
-
-  const factoryReset = () => {
-    if (confirm("⚠️ تحذير: سيتم مسح كافة البيانات نهائياً. هل أنت متأكد؟")) {
-      localStorage.clear();
-      window.location.reload();
-    }
-  };
-
+  // Google Drive Setup
   useEffect(() => {
-    const activeClientId = localStorage.getItem('custom_google_client_id') || DEFAULT_CLIENT_ID;
     const initGoogleAuth = () => {
       if ((window as any).google) {
         try {
           const client = (window as any).google.accounts.oauth2.initTokenClient({
-            client_id: activeClientId,
+            client_id: DEFAULT_CLIENT_ID,
             scope: 'https://www.googleapis.com/auth/drive.file',
             callback: (response: any) => {
               if (response.access_token) {
@@ -123,16 +116,70 @@ const Settings: React.FC = () => {
     }
   }, []);
 
-  const handleManualExport = () => {
+  const handleManualExport = async () => {
     triggerHaptic();
     const data = exportData();
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `smart_cash_backup_${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = `SmartCashBackup_${new Date().toISOString().slice(0, 10)}_${Date.now()}.json`;
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Filesystem.writeFile({
+          path: `${BACKUP_FOLDER}/${fileName}`,
+          data: data,
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8,
+          recursive: true
+        });
+        alert(`✅ تم حفظ النسخة بنجاح في:\nDocuments/${BACKUP_FOLDER}/${fileName}`);
+      } catch (e) {
+        console.error(e);
+        alert("❌ حدث خطأ أثناء الحفظ على الهاتف. تأكد من الأذونات.");
+      }
+    } else {
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const handleAutoImport = async () => {
+    triggerHaptic();
+    if (!Capacitor.isNativePlatform()) {
+      alert("هذه الميزة متاحة فقط على تطبيق الموبايل.");
+      return;
+    }
+
+    try {
+      const result = await Filesystem.readdir({
+        path: BACKUP_FOLDER,
+        directory: Directory.Documents,
+      });
+
+      const files = result.files.filter(f => f.name.endsWith('.json')).sort((a, b) => b.name.localeCompare(a.name));
+
+      if (files.length === 0) {
+        alert("لم يتم العثور على نسخ احتياطية في مجلد البرنامج.");
+        return;
+      }
+
+      const latestFile = files[0];
+      const content = await Filesystem.readFile({
+        path: `${BACKUP_FOLDER}/${latestFile.name}`,
+        directory: Directory.Documents,
+        encoding: Encoding.UTF8
+      });
+
+      if (typeof content.data === 'string') {
+        setShowImportConfirm(content.data);
+      }
+    } catch (e) {
+      console.error(e);
+      alert("❌ لم يتم العثور على مجلد Mozerforsoftware أو حدث خطأ في القراءة.");
+    }
   };
 
   const onFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -179,7 +226,7 @@ const Settings: React.FC = () => {
   };
 
   const handleCloudBackup = async () => {
-    triggerHaptic(ImpactStyle.Medium);
+     triggerHaptic(ImpactStyle.Medium);
     const token = localStorage.getItem('drive_token');
     if (!token) { handleDriveLogin(); return; }
     setIsSyncing(true);
@@ -218,10 +265,10 @@ const Settings: React.FC = () => {
     setIsSyncing(true);
     setSyncStatus('downloading');
     try {
-      const res = await fetch('https://www.googleapis.com/drive/v3/files?q=name contains "smart_cash_pro_backup"&orderBy=createdTime desc&pageSize=1', {
+      const response = await fetch('https://www.googleapis.com/drive/v3/files?q=name contains "smart_cash_pro_backup"&orderBy=createdTime desc&pageSize=1', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      const data = await res.json();
+      const data = await response.json();
       if (data.files?.length > 0) {
         const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, {
           headers: { 'Authorization': `Bearer ${token}` }
@@ -238,6 +285,23 @@ const Settings: React.FC = () => {
     } finally {
       setIsSyncing(false);
       setTimeout(() => setSyncStatus('idle'), 2000);
+    }
+  };
+
+  const copyDeviceId = () => {
+    navigator.clipboard.writeText(deviceId);
+    setCopiedId(true);
+    triggerHaptic(ImpactStyle.Medium);
+    setTimeout(() => setCopiedId(false), 2000);
+  };
+
+  const handleFactoryReset = () => {
+    triggerHaptic(ImpactStyle.Heavy);
+    if (confirm("تحذير هام: سيتم حذف جميع المحافظ، العمليات، والسجلات، وإعادة التطبيق لحالته الأصلية. هل أنت متأكد؟")) {
+      if (confirm("تأكيد نهائي: هل أنت متأكد تماماً؟ لا يمكن التراجع.")) {
+         localStorage.clear();
+         window.location.reload();
+      }
     }
   };
 
@@ -258,28 +322,6 @@ const Settings: React.FC = () => {
            </div>
            <button onClick={handleSaveProfile} className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-xs active:scale-95 transition-transform shadow-lg shadow-slate-100">تحديث البيانات</button>
         </div>
-      </section>
-
-      {/* زر دليل المساعدة الشامل */}
-      <section className="space-y-3">
-        <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
-          <HelpCircle size={14} className="text-blue-500" /> المساعدة والدعم
-        </h3>
-        <button 
-          onClick={() => { triggerHaptic(); setShowGuideModal(true); }}
-          className="w-full bg-white rounded-[2.5rem] p-5 border border-slate-100 shadow-sm flex items-center justify-between group active:scale-[0.98] transition-all"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
-              <BookOpen size={24} />
-            </div>
-            <div className="text-right">
-              <h4 className="text-sm font-black text-slate-800">دليل المستخدم الشامل</h4>
-              <p className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">تعرف على كيفية استخدام كل ميزات التطبيق</p>
-            </div>
-          </div>
-          <ChevronLeft size={20} className="text-slate-300" />
-        </button>
       </section>
 
       {/* قسم مميزات النسخة البرو */}
@@ -308,24 +350,75 @@ const Settings: React.FC = () => {
         </div>
       </section>
 
+      {/* مودال التفعيل */}
+      {showProModal && (
+        <div className="fixed inset-0 z-[500] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-white rounded-[3rem] p-8 w-full max-w-sm text-center space-y-6 shadow-2xl scale-in-center border border-slate-100">
+             <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-2 border border-emerald-100"><Key size={40} /></div>
+             
+             <div className="space-y-2">
+                <h3 className="text-xl font-black text-slate-800">تفعيل النسخة الاحترافية</h3>
+                <p className="text-xs text-slate-500 font-medium leading-relaxed">للحصول على كود التفعيل، أرسل "معرف التثبيت" التالي إلى الدعم الفني.</p>
+             </div>
+
+             <div onClick={copyDeviceId} className="bg-slate-100 p-4 rounded-2xl border border-slate-200 flex items-center justify-between cursor-pointer active:scale-95 transition-all">
+                <div className="flex items-center gap-3">
+                   <Smartphone size={20} className="text-slate-400" />
+                   <div className="text-right">
+                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">معرف التثبيت (ID)</p>
+                      <p className="text-sm font-black text-slate-800 font-mono tracking-widest">{deviceId}</p>
+                   </div>
+                </div>
+                {copiedId ? <CheckCircle2 size={20} className="text-emerald-500"/> : <Copy size={20} className="text-slate-400"/>}
+             </div>
+
+             <form onSubmit={(e) => {
+               e.preventDefault();
+               if (activatePro(proKey)) { 
+                 triggerHaptic(ImpactStyle.Heavy);
+                 alert("تم التفعيل ✅ مبروك! تم ربط الترخيص بهذا الجهاز."); 
+                 setShowProModal(false); 
+               }
+               else {
+                 triggerHaptic(ImpactStyle.Heavy);
+                 alert("كود التفعيل غير صحيح لهذا الجهاز. تأكد من إرسال المعرف الصحيح.");
+               }
+             }} className="space-y-4 text-right">
+                <div className="space-y-1">
+                   <label className="text-[9px] font-black text-slate-400 uppercase pr-2">أدخل كود التفعيل المستلم</label>
+                   <input required type="text" value={proKey} onChange={e => setProKey(e.target.value)} placeholder="PRO-XXXX-XXXX" className="w-full p-5 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-black text-center text-lg text-emerald-800 focus:border-emerald-500 transition-all uppercase tracking-widest" />
+                </div>
+                <button type="submit" className="w-full py-5 bg-emerald-600 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 shadow-emerald-100">تفعيل الآن</button>
+                <button type="button" onClick={() => setShowProModal(false)} className="w-full text-xs font-bold text-slate-400 mt-2 text-center">إلغاء</button>
+             </form>
+          </div>
+        </div>
+      )}
+
+      {/* باقي الأزرار ... */}
       <section className="space-y-3">
         <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
-          <Database size={14} className="text-purple-500" /> النسخ الاحتياطي اليدوي
+          <Database size={14} className="text-purple-500" /> النسخ الاحتياطي الذكي
         </h3>
         <div className="bg-white rounded-[2.5rem] p-6 border border-slate-100 shadow-sm grid grid-cols-2 gap-3">
            <button onClick={handleManualExport} className="flex flex-col items-center justify-center p-5 bg-slate-50 border border-slate-100 rounded-3xl gap-2 active:scale-95 transition-all group">
               <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-slate-400 group-hover:text-emerald-500 transition-colors">
                  <FileDown size={20} />
               </div>
-              <span className="text-[10px] font-black uppercase text-slate-600">تصدير ملف</span>
+              <span className="text-[10px] font-black uppercase text-slate-600 text-center">حفظ في مجلد<br/>Mozerforsoftware</span>
            </button>
            
-           <button onClick={() => { triggerHaptic(); fileInputRef.current?.click(); }} className="flex flex-col items-center justify-center p-5 bg-slate-50 border border-slate-100 rounded-3xl gap-2 active:scale-95 transition-all group">
-              <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-slate-400 group-hover:text-blue-500 transition-colors">
-                 <FileUp size={20} />
-              </div>
-              <span className="text-[10px] font-black uppercase text-slate-600">استيراد ملف</span>
-           </button>
+           <div className="flex flex-col gap-2">
+             <button onClick={handleAutoImport} className="flex-1 flex flex-col items-center justify-center p-2 bg-slate-900 text-white border border-slate-900 rounded-3xl gap-1 active:scale-95 transition-all group">
+                <div className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center">
+                   <FolderSymlink size={16} className="text-emerald-400" />
+                </div>
+                <span className="text-[9px] font-black uppercase text-center">استعادة تلقائية</span>
+             </button>
+             <button onClick={() => { triggerHaptic(); fileInputRef.current?.click(); }} className="flex-1 flex flex-col items-center justify-center p-2 bg-slate-50 border border-slate-100 rounded-3xl gap-1 active:scale-95 transition-all group">
+                <span className="text-[9px] font-black uppercase text-slate-400">اختيار ملف يدوي</span>
+             </button>
+           </div>
            <input type="file" ref={fileInputRef} onChange={onFileSelected} accept=".json" className="hidden" />
         </div>
       </section>
@@ -387,128 +480,56 @@ const Settings: React.FC = () => {
         </div>
       </section>
 
-      {/* مودال دليل المستخدم الشامل */}
-      {showGuideModal && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-300">
-          <div className="bg-white rounded-[3rem] w-full max-w-sm h-[85vh] flex flex-col shadow-2xl scale-in-center overflow-hidden">
-            {/* Header */}
-            <div className="p-6 bg-slate-900 text-white flex justify-between items-center shrink-0">
-               <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-blue-500 rounded-2xl flex items-center justify-center">
-                    <BookOpen size={20} />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-black tracking-tight">دليل أبو الحاج</h3>
-                    <p className="text-[8px] font-bold text-blue-300 uppercase tracking-widest">كل ما تحتاج معرفته عن التطبيق</p>
-                  </div>
-               </div>
-               <button onClick={() => setShowGuideModal(false)} className="p-2 text-white/30 hover:text-white transition-colors">
-                  <X size={24}/>
-               </button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar text-right">
-              
-              {/* القسم الأول: الأيقونات العلوية */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-emerald-500 pr-3 uppercase">الأيقونات العلوية (Header)</h4>
-                <div className="space-y-3 bg-slate-50 p-4 rounded-3xl border border-slate-100">
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 bg-white rounded-xl flex items-center justify-center text-emerald-500 shadow-sm shrink-0"><Sparkles size={16}/></div>
-                    <p className="text-[10px] font-bold text-slate-700 leading-relaxed"><span className="text-slate-900">المساعد الذكي:</span> اسأله أي سؤال عن حساباتك (أرباحي اليوم؟ - هل سيولتي كافية؟) وسيجيبك بذكاء.</p>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 bg-white rounded-xl flex items-center justify-center text-slate-400 shadow-sm shrink-0"><Calculator size={16}/></div>
-                    <p className="text-[10px] font-bold text-slate-700 leading-relaxed"><span className="text-slate-900">الآلة الحاسبة:</span> لإجراء حسابات سريعة ونسخ النتائج مباشرة للعمليات.</p>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 bg-white rounded-xl flex items-center justify-center text-amber-500 shadow-sm shrink-0"><ShieldAlert size={16}/></div>
-                    <p className="text-[10px] font-bold text-slate-700 leading-relaxed"><span className="text-slate-900">نظام الرقابة:</span> يراقب استهلاكك اليومي والشهري لكل محفظة ويحذرك قبل الوصول للحدود (Limits).</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* القسم الثاني: الخزنة والسيولة */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-blue-500 pr-3 uppercase">إدارة السيولة (Dashboard)</h4>
-                <div className="space-y-3">
-                  <p className="text-[11px] font-black text-blue-900">زر تعديل (القلم <Edit2 size={12} className="inline"/>) في الخزنة:</p>
-                  <p className="text-[10px] font-bold text-slate-700 leading-relaxed bg-blue-50 p-3 rounded-2xl">يسمح لك بإضافة كاش يدوي (إيداع من جيبك) أو سحب يدوي (صروفات المحل) أو "ضبط الرصيد الكلي" إذا كان هناك فرق في الدرج.</p>
-                  
-                  <p className="text-[11px] font-black text-amber-600">تبويب "المعلق":</p>
-                  <p className="text-[10px] font-bold text-slate-700 leading-relaxed bg-amber-50 p-3 rounded-2xl">يعرض المبالغ التي "يجب أن تكون معك" ولكن لم تستلمها كاش بعد. البرنامج يطرحها من سيولتك ليعطيك "الصافي الحقيقي".</p>
-                </div>
-              </div>
-
-              {/* القسم الثالث: المحافظ (الشرح الأهم) */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-purple-500 pr-3 uppercase">فهم كرت المحفظة</h4>
-                <div className="space-y-4 bg-purple-50 p-5 rounded-[2rem] border border-purple-100">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 font-black text-purple-900 text-[11px]"><TrendingUp size={14}/> وارد الفترة:</div>
-                    <p className="text-[10px] font-bold text-purple-700 leading-relaxed pr-6">مجموع كل الفلوس اللي "دخلت" المحفظة (رقمياً) من عمليات "استلام كاش" من الزبائن.</p>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 font-black text-purple-900 text-[11px]"><TrendingDown size={14}/> صادر الفترة:</div>
-                    <p className="text-[10px] font-bold text-purple-700 leading-relaxed pr-6">مجموع كل الفلوس اللي "خرجت" من المحفظة (رقمياً) من عمليات "تحويل" للزبائن.</p>
-                  </div>
-                  <p className="text-[9px] font-bold text-slate-500 italic mt-2">💡 مثال: لو حولت 1000ج، "صادر الفترة" هيزيد 1000. الرقم ده هو اللي بنراقبه عشان منعديش الـ Limit.</p>
-                </div>
-              </div>
-
-              {/* القسم الرابع: شاشة عملية جديدة */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-amber-500 pr-3 uppercase">إضافة عملية جديدة</h4>
-                <div className="space-y-3 bg-slate-50 p-4 rounded-3xl">
-                  <p className="text-[10px] font-bold text-slate-700 leading-relaxed"><span className="font-black text-emerald-600">التحويل/الإيداع:</span> يخصم من رصيد المحفظة ويزيد الخزنة (كاش مستلم).</p>
-                  <p className="text-[10px] font-bold text-slate-700 leading-relaxed"><span className="font-black text-red-600">الاستلام:</span> يزيد رصيد المحفظة ويخصم من الخزنة (كاش مدفوع للزبون).</p>
-                  <div className="p-3 bg-amber-100/50 rounded-2xl border border-amber-200">
-                    <p className="text-[11px] font-black text-amber-900 mb-1 flex items-center gap-1"><Clock size={12}/> زر "عملية معلقة":</p>
-                    <p className="text-[10px] font-bold text-amber-800">فعله لو حولت للزبون بس لسه مخدتش منه الكاش في إيدك. العملية هتسجل في السجل كـ "معلقة" ومش هتدخل الخزنة غير لما تضغط "تأكيد" من السجل.</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* القسم الخامس: شريط التنقل السفلي */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-slate-900 pr-3 uppercase">شريط التنقل (Navigation)</h4>
-                <div className="grid grid-cols-2 gap-3">
-                   <div className="p-3 bg-white border border-slate-100 rounded-2xl text-center">
-                      <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center mx-auto text-slate-600 mb-2"><Landmark size={16}/></div>
-                      <p className="text-[9px] font-black">الوردية: تقرير أرباح اليوم وحجم التداول.</p>
-                   </div>
-                   <div className="p-3 bg-white border border-slate-100 rounded-2xl text-center">
-                      <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center mx-auto text-slate-600 mb-2"><History size={16}/></div>
-                      <p className="text-[9px] font-black">السجل: قائمة بكل العمليات والبحث فيها.</p>
-                   </div>
-                </div>
-              </div>
-
-              {/* القسم السادس: الوردية والتقرير */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-slate-900 border-r-4 border-red-500 pr-3 uppercase">فهم تقرير الوردية</h4>
-                <div className="p-4 bg-red-50 rounded-3xl border border-red-100">
-                   <p className="text-[10px] font-bold text-red-800 leading-relaxed">
-                     <span className="font-black">حجم التداول:</span> هو (مجموع الصادر + مجموع الوارد). بنعرض الصادر بالموجب هنا لأنه بيعبر عن "قيمة النشاط" اللي إنت عملته، مش عملية طرح حسابية. الهدف إنك تعرف المحل "دور" فلوس بقد إيه النهاردة.
-                   </p>
-                </div>
-              </div>
-
-              <div className="pt-8 text-center opacity-30">
-                 <p className="text-[9px] font-black uppercase tracking-[0.2em]">Smart Cash Pro v2025</p>
-                 <p className="text-[8px] font-bold">Munther Software Solutions</p>
-              </div>
-
-            </div>
-
-            {/* Footer */}
-            <div className="p-6 bg-slate-50 border-t border-slate-100 shrink-0">
-               <button onClick={() => setShowGuideModal(false)} className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-xs shadow-xl active:scale-95 transition-all">تم، فهمت كل شيء</button>
-            </div>
+      {/* لوحة تحكم المطور */}
+      {devMode && (
+        <section className="bg-slate-800 rounded-[2rem] p-6 text-white space-y-4 shadow-xl border border-slate-700 mt-6 animate-in slide-in-from-bottom-10">
+          <div className="flex items-center gap-2 text-emerald-400 mb-2">
+            <Terminal size={20} />
+            <h3 className="font-black text-sm uppercase tracking-widest">مولد الأكواد (Admin)</h3>
           </div>
-        </div>
+          
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold text-slate-400 uppercase">معرف جهاز العميل (Client ID)</label>
+            <input 
+              type="text" 
+              value={adminInputId}
+              onChange={(e) => setAdminInputId(e.target.value)}
+              placeholder="الصق المعرف هنا..."
+              className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-emerald-500 outline-none"
+            />
+          </div>
+
+          <button 
+            onClick={handleGenerateCode}
+            className="w-full py-3 bg-emerald-600 rounded-xl font-bold text-xs hover:bg-emerald-500 transition-colors"
+          >
+            توليد كود التفعيل
+          </button>
+
+          {generatedAdminCode && (
+            <div className="bg-black/30 p-4 rounded-xl border border-white/10 text-center space-y-2 animate-in fade-in duration-300">
+              <p className="text-[9px] text-slate-400 uppercase">كود التفعيل لهذا الجهاز</p>
+              <p className="text-xl font-mono font-black text-amber-400 tracking-widest select-all">{generatedAdminCode}</p>
+              <button 
+                onClick={() => { navigator.clipboard.writeText(generatedAdminCode); triggerHaptic(); }}
+                className="text-[10px] text-emerald-400 font-bold flex items-center justify-center gap-1 hover:text-white"
+              >
+                <Copy size={12} /> نسخ الكود
+              </button>
+            </div>
+          )}
+        </section>
       )}
+
+      {/* Danger Zone: Factory Reset */}
+      <section className="space-y-3 pt-6 border-t border-slate-200 mt-8">
+         <h3 className="font-bold text-red-600 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
+           <ShieldAlert size={14} /> منطقة الخطر
+         </h3>
+         <button onClick={handleFactoryReset} className="w-full py-4 bg-red-50 text-red-600 border border-red-100 rounded-2xl font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all">
+            <Trash2 size={16} /> ضبط المصنع (حذف كل البيانات)
+         </button>
+      </section>
 
       {/* مودال مميزات النسخة البرو */}
       {showFeaturesModal && (
@@ -551,32 +572,6 @@ const Settings: React.FC = () => {
                 <button type="submit" className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-xs active:scale-95 shadow-lg shadow-emerald-900/20">دخول</button>
              </form>
              <button onClick={() => setShowPinPrompt(false)} className="text-[10px] font-bold text-slate-500">إغلاق</button>
-          </div>
-        </div>
-      )}
-
-      {/* مودال التفعيل */}
-      {showProModal && (
-        <div className="fixed inset-0 z-[500] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white rounded-[3rem] p-8 w-full max-w-sm text-center space-y-6 shadow-2xl scale-in-center border border-slate-100">
-             <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-2 border border-emerald-100"><Key size={40} /></div>
-             <h3 className="text-xl font-black text-slate-800">تفعيل النسخة الاحترافية</h3>
-             <form onSubmit={(e) => {
-               e.preventDefault();
-               if (activatePro(proKey)) { 
-                 triggerHaptic(ImpactStyle.Heavy);
-                 alert("تم التفعيل ✅ مبروك! استمتع بكافة المميزات."); 
-                 setShowProModal(false); 
-               }
-               else {
-                 triggerHaptic(ImpactStyle.Heavy);
-                 alert("الكود غير صحيح، يرجى مراجعة المطور.");
-               }
-             }} className="space-y-4 text-right">
-                <input required type="text" value={proKey} onChange={e => setProKey(e.target.value)} placeholder="ABU-PRO-XXXX" className="w-full p-5 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-black text-center text-lg text-emerald-800 focus:border-emerald-500 transition-all uppercase" />
-                <button type="submit" className="w-full py-5 bg-emerald-600 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 shadow-emerald-100">تفعيل الآن</button>
-                <button type="button" onClick={() => setShowProModal(false)} className="w-full text-xs font-bold text-slate-400 mt-2 text-center">تراجع</button>
-             </form>
           </div>
         </div>
       )}

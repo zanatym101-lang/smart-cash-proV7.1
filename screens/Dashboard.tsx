@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../store/AppContext';
 import { PROVIDER_COLORS } from '../constants';
@@ -49,9 +48,12 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
 
   const [walletForm, setWalletForm] = useState(initialWalletForm);
 
+  // Helper for consistent Haptics
   const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
     try {
-      await Haptics.impact({ style });
+      if (window.hasOwnProperty('Capacitor')) {
+         await Haptics.impact({ style });
+      }
     } catch (e) {}
   };
 
@@ -123,19 +125,19 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
     setWalletForm(initialWalletForm);
     setShowWalletModal(true);
   };
-
+  
   const openEditWallet = (wallet: Wallet) => {
-    triggerHaptic();
-    setEditingWallet(wallet);
-    setWalletForm({
-      name: wallet.name,
-      provider: wallet.provider,
-      phoneNumber: wallet.phoneNumber,
-      balance: wallet.balance.toString(),
-      dailyLimit: wallet.dailyLimit.toString(),
-      monthlyLimit: wallet.monthlyLimit.toString()
-    });
-    setShowWalletModal(true);
+      triggerHaptic();
+      setEditingWallet(wallet);
+      setWalletForm({
+        name: wallet.name,
+        provider: wallet.provider,
+        phoneNumber: wallet.phoneNumber,
+        balance: wallet.balance.toString(),
+        dailyLimit: wallet.dailyLimit.toString(),
+        monthlyLimit: wallet.monthlyLimit.toString()
+      });
+      setShowWalletModal(true);
   };
 
   const handleSaveWallet = (e: React.FormEvent) => {
@@ -343,6 +345,32 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
            <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">إجمالي الأرباح</p><p className="text-2xl font-black text-slate-800 mt-0.5">{totalProfit.toLocaleString()} <span className="text-[10px] text-slate-300 font-bold uppercase">ج.م</span></p></div>
         </div>
       </section>
+
+      {/* Help Modal */}
+      {showHelp && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-6 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-white rounded-[2.5rem] p-6 w-full max-w-sm shadow-2xl scale-in-center">
+            <div className="flex justify-between items-center mb-4">
+               <h3 className="text-lg font-black text-slate-800">شرح الكارت الأسود</h3>
+               <button onClick={() => setShowHelp(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800"><X size={20}/></button>
+            </div>
+            <div className="space-y-4 text-sm">
+               <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-100">
+                  <p className="font-black text-emerald-800 mb-1">1. إجمالي السيولة المتاحة</p>
+                  <p className="text-slate-600 text-xs leading-relaxed">هو مجموع كل الأموال اللي معاك حالياً (فلوس كاش في الدرج + رصيد رقمي في كل المحافظ). الرقم ده بيعرفك "أنا معايا كام النهاردة".</p>
+               </div>
+               <div className="p-3 bg-amber-50 rounded-2xl border border-amber-100">
+                  <p className="font-black text-amber-800 mb-1">2. الالتزامات المعلقة</p>
+                  <p className="text-slate-600 text-xs leading-relaxed">دي الفلوس اللي حولتها لزباين بس لسه "مقبضتش" تمنها كاش منهم. البرنامج بيحسبها عشان يخصمها من سيولتك.</p>
+               </div>
+               <div className="p-3 bg-blue-50 rounded-2xl border border-blue-100">
+                  <p className="font-black text-blue-800 mb-1">3. الصافي الفعلي</p>
+                  <p className="text-slate-600 text-xs leading-relaxed">ده أهم رقم! (إجمالي السيولة - المعلق). ده المبلغ الحقيقي اللي "بتاعك" وتقدر تتصرف فيه دلوقتي.</p>
+               </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showVaultModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
