@@ -7,7 +7,13 @@ export async function getFinancialInsight(prompt: string, context: AppState) {
    * CRITICAL: Always use process.env.API_KEY exclusively as per SDK coding guidelines.
    * Do not allow user-provided keys or alternate storage.
    */
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const apiKey = process.env.API_KEY;
+
+  if (!apiKey || apiKey.includes('PLACEHOLDER')) {
+    return "عذراً، لم يتم إعداد مفتاح الذكاء الاصطناعي (API Key) بشكل صحيح. يرجى التأكد من إضافته في إعدادات Vercel.";
+  }
+
+  const ai = new GoogleGenAI({ apiKey: apiKey });
   
   const systemInstruction = `
     أنت مساعد مالي ذكي خبير مخصص لتطبيق "سمارت كاش برو" (Smart Cash Pro).
@@ -38,8 +44,17 @@ export async function getFinancialInsight(prompt: string, context: AppState) {
     });
 
     return response.text;
-  } catch (error) {
+  } catch (error: any) {
     console.error("Gemini Error:", error);
+    
+    // تحسين رسائل الخطأ للمستخدم
+    if (error.message?.includes('400') || error.message?.includes('INVALID_ARGUMENT')) {
+        return "هناك مشكلة في مفتاح API (ربما غير مفعل أو غير صحيح). يرجى مراجعة إعدادات المشروع.";
+    }
+    if (error.message?.includes('429')) {
+        return "تم تجاوز حد الاستخدام المسموح به للذكاء الاصطناعي حالياً. حاول مرة أخرى لاحقاً.";
+    }
+
     return "يا بطل، في مشكلة بسيطة في الاتصال بالذكاء الاصطناعي. تأكد من الإنترنت أو صلاحية الخدمة.";
   }
 }
