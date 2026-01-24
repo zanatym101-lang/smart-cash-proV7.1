@@ -12,7 +12,9 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 
-const DEFAULT_CLIENT_ID = "760997063718-bmu7la560qigd3e2avfum63dd1sfefpf.apps.googleusercontent.com";
+// قراءة مفتاح جوجل من متغيرات البيئة، مع مفتاح احتياطي للاختبار المحلي
+const RAW_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const DEFAULT_CLIENT_ID = (RAW_CLIENT_ID && RAW_CLIENT_ID !== 'undefined') ? RAW_CLIENT_ID : "YOUR_CLIENT_ID_HERE";
 const MASTER_DEV_PIN = "1985"; 
 const BACKUP_FOLDER = "Mozerforsoftware";
 
@@ -26,7 +28,7 @@ const Settings: React.FC = () => {
   const [proKey, setProKey] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'uploading' | 'downloading' | 'success' | 'error'>('idle');
-  const [isDriveConnected, setIsDriveConnected] = useState(!!localStorage.getItem('drive_token'));
+  const [isDriveConnected, setIsDriveConnected] = useState(false); // Default to false initially
   const [tokenClient, setTokenClient] = useState<any>(null);
 
   const [tempUserName, setTempUserName] = useState(userName);
@@ -41,6 +43,29 @@ const Settings: React.FC = () => {
   // Admin Generator State
   const [adminInputId, setAdminInputId] = useState('');
   const [generatedAdminCode, setGeneratedAdminCode] = useState('');
+
+  // التحقق من صحة الإعدادات
+  const isConfigured = DEFAULT_CLIENT_ID && DEFAULT_CLIENT_ID !== "YOUR_CLIENT_ID_HERE";
+
+  // Check connection status and Client ID mismatch on mount
+  // هذا الكود هو الحل السحري لمشكلتك: يكتشف تغيير الحساب ويحذف القديم
+  useEffect(() => {
+    const checkConnection = () => {
+      const storedToken = localStorage.getItem('drive_token');
+      const lastUsedClientId = localStorage.getItem('last_used_client_id');
+
+      // إذا تغير الـ Client ID في Vercel، يجب حذف التوكن القديم فوراً
+      if (DEFAULT_CLIENT_ID && lastUsedClientId !== DEFAULT_CLIENT_ID) {
+        console.log("Client ID Changed. Purging old session...");
+        localStorage.removeItem('drive_token'); // حذف التوكن القديم
+        localStorage.setItem('last_used_client_id', DEFAULT_CLIENT_ID); // حفظ الجديد
+        setIsDriveConnected(false); // إجبار التطبيق على طلب تسجيل دخول جديد
+      } else {
+        setIsDriveConnected(!!storedToken);
+      }
+    };
+    checkConnection();
+  }, []);
 
   const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
     try {
@@ -86,14 +111,21 @@ const Settings: React.FC = () => {
     const initGoogleAuth = () => {
       if ((window as any).google) {
         try {
+          if (!isConfigured) {
+             console.warn("Google Client ID is missing.");
+             return;
+          }
+
           const client = (window as any).google.accounts.oauth2.initTokenClient({
             client_id: DEFAULT_CLIENT_ID,
             scope: 'https://www.googleapis.com/auth/drive.file',
             callback: (response: any) => {
               if (response.access_token) {
+                // Save token and the current Client ID
+                localStorage.setItem('drive_token', response.access_token);
+                localStorage.setItem('last_used_client_id', DEFAULT_CLIENT_ID);
                 setIsDriveConnected(true);
                 setIsSyncing(false);
-                localStorage.setItem('drive_token', response.access_token);
                 alert("تم الربط بسحابة Google Drive بنجاح!");
               }
             },
@@ -114,37 +146,37 @@ const Settings: React.FC = () => {
     } else {
       initGoogleAuth();
     }
-  }, []);
+  }, [isConfigured]);
 
   const handleManualExport = async () => {
-    triggerHaptic();
-    const data = exportData();
-    const fileName = `SmartCashBackup_${new Date().toISOString().slice(0, 10)}_${Date.now()}.json`;
-
-    if (Capacitor.isNativePlatform()) {
-      try {
-        await Filesystem.writeFile({
-          path: `${BACKUP_FOLDER}/${fileName}`,
-          data: data,
-          directory: Directory.Documents,
-          encoding: Encoding.UTF8,
-          recursive: true
-        });
-        alert(`✅ تم حفظ النسخة بنجاح في:\nDocuments/${BACKUP_FOLDER}/${fileName}`);
-      } catch (e) {
-        console.error(e);
-        alert("❌ حدث خطأ أثناء الحفظ على الهاتف. تأكد من الأذونات.");
+      triggerHaptic();
+      const data = exportData();
+      const fileName = `SmartCashBackup_${new Date().toISOString().slice(0, 10)}_${Date.now()}.json`;
+  
+      if (Capacitor.isNativePlatform()) {
+        try {
+          await Filesystem.writeFile({
+            path: `${BACKUP_FOLDER}/${fileName}`,
+            data: data,
+            directory: Directory.Documents,
+            encoding: Encoding.UTF8,
+            recursive: true
+          });
+          alert(`✅ تم حفظ النسخة بنجاح في:\nDocuments/${BACKUP_FOLDER}/${fileName}`);
+        } catch (e) {
+          console.error(e);
+          alert("❌ حدث خطأ أثناء الحفظ على الهاتف. تأكد من الأذونات.");
+        }
+      } else {
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
       }
-    } else {
-      const blob = new Blob([data], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-  };
+    };
 
   const handleAutoImport = async () => {
     triggerHaptic();
@@ -209,17 +241,25 @@ const Settings: React.FC = () => {
 
   const handleDriveLogin = () => {
     triggerHaptic();
+    if (!isConfigured) {
+       alert("لم يتم إعداد مفتاح Google Client ID.\nيرجى إضافته في Vercel وعمل Redeploy.");
+       return;
+    }
+    if (!tokenClient) {
+       // Retry init if client is missing but configured (rare case)
+       window.location.reload(); 
+       return;
+    }
     if (tokenClient) {
       setIsSyncing(true);
       tokenClient.requestAccessToken();
-    } else {
-      alert("جاري الاتصال بخوادم جوجل...");
     }
   };
 
   const handleDriveLogout = () => {
     if (confirm("هل تريد فصل حساب جوجل درايف؟")) {
       localStorage.removeItem('drive_token');
+      localStorage.removeItem('last_used_client_id'); // Clear Client ID tracking too
       setIsDriveConnected(false);
       alert("تم فصل الحساب بنجاح.");
     }
@@ -248,7 +288,14 @@ const Settings: React.FC = () => {
         setLastCloudBackup(now);
         alert("تم رفع النسخة الاحتياطية للسحابة ✅");
       } else {
-        setSyncStatus('error');
+        const err = await response.json();
+        console.error("Backup Error", err);
+        if (response.status === 401 || response.status === 403) {
+            alert("انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.");
+            handleDriveLogout();
+        } else {
+            setSyncStatus('error');
+        }
       }
     } catch (error) {
       setSyncStatus('error');
@@ -268,6 +315,16 @@ const Settings: React.FC = () => {
       const response = await fetch('https://www.googleapis.com/drive/v3/files?q=name contains "smart_cash_pro_backup"&orderBy=createdTime desc&pageSize=1', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      
+      if (!response.ok) {
+         if (response.status === 401 || response.status === 403) {
+             alert("انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.");
+             handleDriveLogout();
+             return;
+         }
+         throw new Error("API Error");
+      }
+
       const data = await response.json();
       if (data.files?.length > 0) {
         const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, {
@@ -435,6 +492,15 @@ const Settings: React.FC = () => {
                   <AlertCircle size={20} className="text-blue-500 flex-shrink-0 mt-0.5" />
                   <p className="text-[10px] text-blue-800 font-bold leading-relaxed">اربط حسابك الآن لتفعيل النسخة الاحتياطية السحابية وضمان عدم ضياع بياناتك أبداً.</p>
                </div>
+               
+               {/* تحذير في حال لم يتم إعداد المفتاح بشكل صحيح */}
+               {!isConfigured && (
+                  <div className="bg-red-50 p-3 rounded-2xl border border-red-100 text-center animate-pulse">
+                      <p className="text-[10px] font-black text-red-600">⚠️ تنبيه: لم يتم التعرف على مفتاح الربط</p>
+                      <p className="text-[8px] font-bold text-red-400 mt-1">تأكد من إضافة GOOGLE_CLIENT_ID في Vercel ثم قم بعمل Redeploy</p>
+                  </div>
+               )}
+
                <button onClick={handleDriveLogin} disabled={isSyncing} className="w-full flex items-center justify-center gap-3 py-5 bg-slate-50 border border-slate-100 rounded-2xl text-slate-600 font-black text-sm active:scale-95 transition-transform">
                  {isSyncing ? <RefreshCw className="animate-spin" size={18} /> : <LogIn size={18} />} ربط حساب Google Drive
                </button>
