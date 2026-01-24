@@ -311,22 +311,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteTransaction = (id: string) => {
     const tx = transactions.find(t => t.id === id);
     if (!tx) return;
+
     setWallets(prev => prev.map(w => {
-      if (w.id === tx.walletId) {
-        let balance = w.balance;
-        if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.DEPOSIT) balance += (tx.amount + tx.fee);
-        else if (tx.type === TransactionType.RECEPTION) balance -= tx.amount;
-        return { ...w, balance };
-      }
-      return w;
+        if (w.id === tx.walletId) {
+            let balance = w.balance;
+            let ds = w.dailySpent, ms = w.monthlySpent, dr = w.dailyReceived, mr = w.monthlyReceived;
+
+            if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.DEPOSIT) {
+                balance += (tx.amount + tx.fee);
+                ds -= tx.amount;
+                ms -= tx.amount;
+            } else if (tx.type === TransactionType.RECEPTION) {
+                balance -= tx.amount;
+                dr -= tx.amount;
+                mr -= tx.amount;
+            }
+            return { ...w, balance, dailySpent: ds, monthlySpent: ms, dailyReceived: dr, monthlyReceived: mr };
+        }
+        return w;
     }));
+
     if (tx.status === TransactionStatus.COMPLETED) {
-      if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.DEPOSIT) {
-        setVaultBalance(prev => prev - (tx.amount + tx.fee + tx.profit));
-      } else if (tx.type === TransactionType.RECEPTION) {
-        setVaultBalance(prev => prev + (tx.amount - tx.profit));
-      }
+        if (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.DEPOSIT) {
+            setVaultBalance(prev => prev - (tx.amount + tx.fee + tx.profit));
+        } else if (tx.type === TransactionType.RECEPTION) {
+            setVaultBalance(prev => prev + (tx.amount - tx.profit));
+        }
     }
+
     setTotalProfit(prev => prev - tx.profit);
     setTransactions(prev => prev.filter(t => t.id !== id));
   };

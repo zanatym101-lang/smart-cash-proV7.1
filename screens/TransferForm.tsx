@@ -8,7 +8,7 @@ import { Contacts } from '@capacitor-community/contacts';
 const TransferForm: React.FC = () => {
   const { wallets, addTransaction, numberHistory } = useApp();
   const [type, setType] = useState<TransactionType>(TransactionType.TRANSFER);
-  const [walletId, setWalletId] = useState(wallets[0]?.id || '');
+  const [walletId, setWalletId] = useState(''); // تهيئة آمنة
   const [recipientProvider, setRecipientProvider] = useState<Provider>(Provider.VODAFONE);
   const [amount, setAmount] = useState('');
   const [recipient, setRecipient] = useState('');
@@ -20,6 +20,20 @@ const TransferForm: React.FC = () => {
   const [showHistory, setShowHistory] = useState(false);
 
   const selectedWallet = useMemo(() => wallets.find(w => w.id === walletId), [wallets, walletId]);
+
+  // تأثير ذكي لاختيار المحفظة الافتراضية بأمان ومعالجة الحذف
+  useEffect(() => {
+    const selectedWalletExists = wallets.some(w => w.id === walletId);
+    
+    if (wallets.length > 0 && !selectedWalletExists) {
+      // إذا كانت هناك محافظ، ولكن لم يتم اختيار واحدة (أو المحفظة المختارة حُذفت)
+      // يتم اختيار أول محفظة في القائمة كافتراضي
+      setWalletId(wallets[0].id);
+    } else if (wallets.length === 0) {
+      // إذا تم حذف جميع المحافظ، يتم مسح الاختيار
+      setWalletId('');
+    }
+  }, [wallets, walletId]);
 
   useEffect(() => {
     const cleanNum = recipient.trim();
@@ -198,6 +212,7 @@ const TransferForm: React.FC = () => {
               onChange={(e) => { setWalletId(e.target.value); triggerHaptic(ImpactStyle.Light); }}
               className="w-full p-4 rounded-2xl bg-white border border-slate-100 text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all shadow-sm"
             >
+              {wallets.length === 0 && <option>لا توجد محافظ</option>}
               {wallets.map(w => (
                 <option key={w.id} value={w.id}>{w.provider} - {w.name} ({w.balance.toLocaleString()} ج.م)</option>
               ))}
