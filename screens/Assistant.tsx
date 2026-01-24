@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { getFinancialInsight } from '../services/geminiService';
-import { Send, User, Bot, Sparkles, Loader2 } from 'lucide-react';
+import { Send, User, Bot, Sparkles, Loader2, RotateCcw } from 'lucide-react';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 interface Message {
@@ -47,6 +47,11 @@ const Assistant: React.FC = () => {
     setMessages(prev => [...prev, { role: 'assistant', content: result || 'عذراً، لم أستطع معالجة طلبك.' }]);
     setIsLoading(false);
   };
+  
+  const clearChat = () => {
+    triggerHaptic(ImpactStyle.Medium);
+    setMessages([{ role: 'assistant', content: `مرحباً بك يا ${userName} في مساعد "${storeName}" الذكي. كيف يمكنني مساعدتك في إدارة حساباتك اليوم؟` }]);
+  };
 
   return (
     <div className="flex flex-col h-[calc(100vh-160px)] bg-slate-50 animate-in fade-in duration-300">
@@ -60,6 +65,9 @@ const Assistant: React.FC = () => {
             <p className="text-[10px] text-emerald-500 font-medium tracking-widest uppercase">AI Assistant v3.0</p>
           </div>
         </div>
+        <button onClick={clearChat} className="p-2 text-slate-300 hover:text-emerald-600 bg-slate-50 rounded-xl transition-colors" title="بدء محادثة جديدة">
+           <RotateCcw size={18} />
+        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">

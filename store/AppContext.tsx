@@ -66,8 +66,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved || LicenseType.TRIAL;
   });
 
-  const [userName, setUserName] = useState<string>(() => localStorage.getItem('abu_user_name') || 'أبو الحاج');
-  const [storeName, setStoreName] = useState<string>(() => localStorage.getItem('abu_store_name') || 'محل أبو الحاج');
+  // تحديث: تغيير الأسماء الافتراضية لتكون عامة بدلاً من "أبو الحاج"
+  const [userName, setUserName] = useState<string>(() => localStorage.getItem('abu_user_name') || 'المدير');
+  const [storeName, setStoreName] = useState<string>(() => localStorage.getItem('abu_store_name') || 'متجري');
+  
   const [lastCloudBackup, setLastCloudBackupState] = useState<string | null>(() => localStorage.getItem('abu_last_cloud_backup'));
   const [numberHistory, setNumberHistory] = useState<string[]>(() => {
     const saved = localStorage.getItem('abu_number_history');
