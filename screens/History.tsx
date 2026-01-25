@@ -1,18 +1,16 @@
-
 import React, { useState } from 'react';
 import { useApp } from '../store/AppContext';
-import { Search, ArrowUpRight, ArrowDownLeft, CheckCircle2, Clock, Trash2, Edit3, MessageCircle, Filter, AlertCircle, X } from 'lucide-react';
-import { TransactionStatus, TransactionType } from '../types';
+import { Search, ArrowUpRight, ArrowDownLeft, CheckCircle2, Clock, Trash2, Edit3, MessageCircle, Filter, AlertCircle, X, Wallet, Hash, TrendingUp, TrendingDown, Save } from 'lucide-react';
+import { Transaction, TransactionStatus, TransactionType } from '../types';
 
 type FilterTab = 'all' | 'transfer' | 'reception' | 'pending';
 
 const History: React.FC = () => {
-  const { transactions, completeTransaction, deleteTransaction } = useApp();
+  const { transactions, completeTransaction, deleteTransaction, wallets, updateTransaction } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
-  
-  // التحديث: حالة تأكيد الحذف
   const [showDeleteConfirmId, setShowDeleteConfirmId] = useState<string | null>(null);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const filteredTransactions = transactions.filter(tx => {
     const matchesSearch = 
@@ -38,6 +36,21 @@ const History: React.FC = () => {
       setShowDeleteConfirmId(null);
     }
   };
+
+  const handleOpenEditModal = (tx: Transaction) => {
+    setEditingTx(tx);
+  };
+  
+  const handleSaveEdit = (e: React.FormEvent, updatedTx: Transaction) => {
+    e.preventDefault();
+    if (!editingTx) return;
+    
+    const { id, timestamp, ...txData } = updatedTx;
+    updateTransaction(editingTx.id, txData);
+
+    setEditingTx(null);
+  };
+
 
   const tabs: { id: FilterTab; label: string }[] = [
     { id: 'all', label: 'الكل' },
@@ -125,6 +138,9 @@ const History: React.FC = () => {
                     تأكيد
                   </button>
                 )}
+                <button onClick={() => handleOpenEditModal(tx)} className="p-2 text-slate-200 hover:text-blue-500 transition-colors">
+                  <Edit3 size={18} />
+                </button>
                 <button onClick={() => setShowDeleteConfirmId(tx.id)} className="p-2 text-slate-200 hover:text-red-500 transition-colors">
                   <Trash2 size={18} />
                 </button>
@@ -143,7 +159,8 @@ const History: React.FC = () => {
         )}
       </div>
 
-      {/* نافذة تأكيد حذف العملية */}
+      {editingTx && <EditTransactionModal tx={editingTx} onClose={() => setEditingTx(null)} onSave={handleSaveEdit} />}
+
       {showDeleteConfirmId && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white rounded-[2.5rem] p-8 w-full max-w-xs text-center space-y-6 shadow-2xl scale-in-center">
@@ -164,5 +181,53 @@ const History: React.FC = () => {
     </div>
   );
 };
+
+
+// Edit Modal Component
+interface EditTransactionModalProps {
+  tx: Transaction;
+  onClose: () => void;
+  onSave: (e: React.FormEvent, updatedTx: Transaction) => void;
+}
+
+const EditTransactionModal: React.FC<EditTransactionModalProps> = ({ tx, onClose, onSave }) => {
+  const { wallets } = useApp();
+  const [form, setForm] = useState(tx);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setForm(prev => ({
+      ...prev,
+      [name]: name === 'amount' || name === 'fee' || name === 'profit' ? parseFloat(value) || 0 : value
+    }));
+  };
+
+  return (
+    <div className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+      <form onSubmit={(e) => onSave(e, form)} className="bg-white rounded-[3rem] p-8 w-full max-w-sm space-y-4 shadow-2xl scale-in-center max-h-[90vh] overflow-y-auto custom-scrollbar">
+        <div className="flex justify-between items-center mb-4 sticky top-0 bg-white z-10 pb-2 border-b border-slate-50">
+          <h3 className="text-xl font-black text-slate-800">تعديل العملية</h3>
+          <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-800"><X size={28}/></button>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">المحفظة</label><select name="walletId" value={form.walletId} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold">{wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></div>
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">نوع العملية</label><select name="type" value={form.type} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold">{Object.values(TransactionType).map(t => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">رقم الهاتف</label><input name="recipientNumber" type="text" value={form.recipientNumber} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold" /></div>
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">المبلغ</label><input name="amount" type="number" value={form.amount} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold" /></div>
+          <div className="grid grid-cols-2 gap-3">
+             <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">الرسوم</label><input name="fee" type="number" value={form.fee} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-red-600" /></div>
+             <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">الربح</label><input name="profit" type="number" value={form.profit} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold text-emerald-600" /></div>
+          </div>
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">الحالة</label><select name="status" value={form.status} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold">{Object.values(TransactionStatus).map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+          <div className="space-y-1.5"><label className="text-[10px] font-black text-slate-400 px-2 uppercase">ملاحظات</label><textarea name="notes" value={form.notes} onChange={handleChange} className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl outline-none font-bold" rows={2}></textarea></div>
+        </div>
+        
+        <div className="pt-6"><button type="submit" className="w-full py-5 bg-emerald-600 text-white rounded-2xl font-black text-lg shadow-xl shadow-emerald-100 active:scale-95 transition-all flex items-center justify-center gap-2"><Save size={18}/> حفظ التعديلات</button></div>
+      </form>
+    </div>
+  );
+}
+
 
 export default History;

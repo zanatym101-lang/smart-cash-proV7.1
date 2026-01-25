@@ -1,4 +1,3 @@
-
 export enum Provider {
   VODAFONE = 'فودافون كاش',
   ETISALAT = 'اتصالات كاش',
@@ -49,6 +48,7 @@ export interface Transaction {
   status: TransactionStatus;
   timestamp: number;
   notes?: string;
+  profitCollectionMethod?: 'deduct' | 'cash'; // 'deduct' is default, 'cash' is when commission is taken in hand
 }
 
 export interface VaultLog {

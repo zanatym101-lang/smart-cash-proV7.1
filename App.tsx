@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { AppProvider } from './store/AppContext';
 import Layout from './components/Layout';
@@ -8,8 +7,9 @@ import History from './screens/History';
 import Limits from './screens/Limits';
 import Assistant from './screens/Assistant';
 import Settings from './screens/Settings';
-import VaultReport from './screens/VaultReport';
+import Reports from './screens/Reports';
 import CalculatorOverlay from './components/CalculatorOverlay';
+import UserGuide from './screens/UserGuide';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
 const App: React.FC = () => {
@@ -33,14 +33,15 @@ const App: React.FC = () => {
 
   const renderScreen = () => {
     switch (activeTab) {
-      case 'dashboard': return <Dashboard onOpenVaultReport={() => setActiveTab('vault_report')} />;
-      case 'vault_report': return <VaultReport onBack={() => setActiveTab('dashboard')} />;
+      case 'dashboard': return <Dashboard onOpenReports={() => setActiveTab('reports')} />;
+      case 'reports': return <Reports onBack={() => setActiveTab('dashboard')} />;
       case 'transfer': return <TransferForm />;
       case 'history': return <History />;
       case 'limits': return <Limits />;
       case 'assistant': return <Assistant />;
-      case 'settings': return <Settings />;
-      default: return <Dashboard onOpenVaultReport={() => setActiveTab('vault_report')} />;
+      case 'settings': return <Settings onOpenUserGuide={() => setActiveTab('user_guide')} />;
+      case 'user_guide': return <UserGuide onBack={() => setActiveTab('settings')} />;
+      default: return <Dashboard onOpenReports={() => setActiveTab('reports')} />;
     }
   };
 

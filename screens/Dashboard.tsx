@@ -12,10 +12,10 @@ import { Provider, Wallet, TransactionStatus, TransactionType, VaultLog } from '
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 interface DashboardProps {
-  onOpenVaultReport: () => void;
+  onOpenReports: () => void;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
+const Dashboard: React.FC<DashboardProps> = ({ onOpenReports }) => {
   const { 
     wallets, vaultBalance, vaultLogs, totalProfit, transactions, 
     pendingVaultImpact, addVaultLog, updateVaultLog, deleteVaultLog, 
@@ -64,7 +64,12 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
     const today = new Date().toDateString();
     return transactions
       .filter(tx => new Date(tx.timestamp).toDateString() === today)
-      .reduce((acc, tx) => acc + tx.profit, 0);
+      .reduce((acc, tx) => {
+        const netProfit = (tx.type === TransactionType.TRANSFER || tx.type === TransactionType.DEPOSIT)
+                          ? tx.profit - tx.fee
+                          : tx.profit;
+        return acc + netProfit;
+      }, 0);
   }, [transactions]);
 
   const financialAnalysis = useMemo(() => {
@@ -211,7 +216,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
                 <button onClick={() => { triggerHaptic(); setEditingVaultLog(null); setVaultAmount(''); setVaultReason(''); setVaultModalTab('new'); setShowVaultModal(true); }} className="p-2 bg-white/5 hover:bg-white/10 rounded-xl transition-colors text-white/40">
                   <Edit2 size={18}/>
                 </button>
-                <button onClick={() => { triggerHaptic(); onOpenVaultReport(); }} className="p-2 bg-white/5 hover:bg-white/10 rounded-xl transition-colors text-white/60">
+                <button onClick={() => { triggerHaptic(); onOpenReports(); }} className="p-2 bg-white/5 hover:bg-white/10 rounded-xl transition-colors text-white/60">
                   <BarChart2 size={18}/>
                 </button>
              </div>
@@ -221,8 +226,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
             <div className="space-y-4 animate-in fade-in duration-300">
               <div className="flex justify-between items-end">
                 <div>
-                  <span className="text-white/30 text-[9px] font-black uppercase tracking-[0.2em]">إجمالي السيولة المتاحة حالياً</span>
-                  <h2 className="text-4xl font-black mt-1 leading-none tracking-tight">{financialAnalysis.totalLiquidity.toLocaleString()} <span className="text-xs opacity-30 font-bold uppercase">ج.م</span></h2>
+                  <span className="text-white/30 text-[9px] font-black uppercase tracking-[0.2em]">إجمالي رصيد المحافظ</span>
+                  <h2 className="text-4xl font-black mt-1 leading-none tracking-tight">{totalWalletsBalance.toLocaleString()} <span className="text-xs opacity-30 font-bold uppercase">ج.م</span></h2>
                 </div>
                 <div className="text-right">
                    <p className="text-[9px] text-emerald-400/60 font-black uppercase">الخزنة (كاش)</p>
@@ -244,8 +249,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onOpenVaultReport }) => {
               )}
               
               <div className="flex gap-2 pt-2 border-t border-white/5">
-                 <button onClick={() => { triggerHaptic(); onOpenVaultReport(); }} className="flex-1 bg-white/5 hover:bg-white/10 py-3 rounded-2xl text-[10px] font-black text-white/60 flex items-center justify-center gap-2 transition-all">
-                    عرض الوردية والتقارير <ChevronLeft size={14}/>
+                 <button onClick={() => { triggerHaptic(); onOpenReports(); }} className="flex-1 bg-white/5 hover:bg-white/10 py-3 rounded-2xl text-[10px] font-black text-white/60 flex items-center justify-center gap-2 transition-all">
+                    عرض التقارير <ChevronLeft size={14}/>
                  </button>
               </div>
             </div>

@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { Home, History, ArrowLeftRight, ShieldAlert, Sparkles, Settings as SettingsIcon, Crown, Calculator, Landmark } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -25,7 +24,7 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTab, onOp
 
   const navItems = [
     { id: 'dashboard', icon: <Home size={20} />, label: 'الرئيسية' },
-    { id: 'vault_report', icon: <Landmark size={20} />, label: 'الوردية' },
+    { id: 'reports', icon: <Landmark size={20} />, label: 'التقارير' },
     { id: 'transfer', icon: <div className="bg-emerald-600 p-3 rounded-full -mt-8 shadow-xl text-white"><ArrowLeftRight size={24} /></div>, label: 'عملية' },
     { id: 'history', icon: <History size={20} />, label: 'السجل' },
     { id: 'settings', icon: <SettingsIcon size={20} />, label: 'الإعدادات' },

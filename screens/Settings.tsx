@@ -5,31 +5,33 @@ import {
   AlertCircle, Lock, Crown, Key, RefreshCw, LogIn, LogOut,
   MessageCircle, Phone, Globe, Award, ExternalLink, Mail, X, UserCircle, Store, Terminal, Cpu, Zap, Trash2, Eye, ShieldAlert, FileJson, CheckCircle2, FileUp, FileDown,
   Server, Infinity, BarChart4, Headphones, Info, BookOpen, HelpCircle, ChevronDown, Check, MousePointer2, Calculator, Landmark, History, ArrowRightLeft, Sparkles, PieChart,
-  Edit2, TrendingUp, TrendingDown, TrendingUp as Up, TrendingDown as Down, ArrowUpRight, ArrowDownLeft, PlusCircle, Edit3, Clock, FolderSymlink, Smartphone, Copy
+  Edit2, TrendingUp, TrendingDown, TrendingUp as Up, TrendingDown as Down, ArrowUpRight, ArrowDownLeft, PlusCircle, Edit3, Clock, FolderSymlink, Smartphone, Copy, Settings2, ShieldQuestion
 } from 'lucide-react';
 import { LicenseType } from '../types';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 
-// قراءة مفتاح جوجل من متغيرات البيئة، مع مفتاح احتياطي للاختبار المحلي
-const RAW_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const DEFAULT_CLIENT_ID = (RAW_CLIENT_ID && RAW_CLIENT_ID !== 'undefined') ? RAW_CLIENT_ID : "YOUR_CLIENT_ID_HERE";
 const MASTER_DEV_PIN = "1985"; 
 const BACKUP_FOLDER = "Mozerforsoftware";
 
-const Settings: React.FC = () => {
-  const { exportData, importData, activatePro, licenseType, userName, storeName, updateUserProfile, lastCloudBackup, setLastCloudBackup, deviceId, generateActivationCodeForDevice } = useApp();
+interface SettingsProps {
+  onOpenUserGuide: () => void;
+}
+
+const Settings: React.FC<SettingsProps> = ({ onOpenUserGuide }) => {
+  const { 
+    exportData, importData, activatePro, licenseType, userName, storeName, updateUserProfile, lastCloudBackup, deviceId, generateActivationCodeForDevice,
+    isDriveConnected, isSyncing, syncStatus, driveLogin, driveLogout, cloudBackup, cloudRestore,
+    autoBackupInterval, lastAutoBackup, updateAutoBackupSettings, isConfigured, googleClientId
+  } = useApp();
+  
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [showImportConfirm, setShowImportConfirm] = useState<string | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showFeaturesModal, setShowFeaturesModal] = useState(false);
   const [proKey, setProKey] = useState('');
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'uploading' | 'downloading' | 'success' | 'error'>('idle');
-  const [isDriveConnected, setIsDriveConnected] = useState(false); // Default to false initially
-  const [tokenClient, setTokenClient] = useState<any>(null);
 
   const [tempUserName, setTempUserName] = useState(userName);
   const [tempStoreName, setTempStoreName] = useState(storeName);
@@ -40,32 +42,8 @@ const Settings: React.FC = () => {
   const [enteredPin, setEnteredPin] = useState('');
   const [copiedId, setCopiedId] = useState(false);
 
-  // Admin Generator State
   const [adminInputId, setAdminInputId] = useState('');
   const [generatedAdminCode, setGeneratedAdminCode] = useState('');
-
-  // التحقق من صحة الإعدادات
-  const isConfigured = DEFAULT_CLIENT_ID && DEFAULT_CLIENT_ID !== "YOUR_CLIENT_ID_HERE";
-
-  // Check connection status and Client ID mismatch on mount
-  // هذا الكود هو الحل السحري لمشكلتك: يكتشف تغيير الحساب ويحذف القديم
-  useEffect(() => {
-    const checkConnection = () => {
-      const storedToken = localStorage.getItem('drive_token');
-      const lastUsedClientId = localStorage.getItem('last_used_client_id');
-
-      // إذا تغير الـ Client ID في Vercel، يجب حذف التوكن القديم فوراً
-      if (DEFAULT_CLIENT_ID && lastUsedClientId !== DEFAULT_CLIENT_ID) {
-        console.log("Client ID Changed. Purging old session...");
-        localStorage.removeItem('drive_token'); // حذف التوكن القديم
-        localStorage.setItem('last_used_client_id', DEFAULT_CLIENT_ID); // حفظ الجديد
-        setIsDriveConnected(false); // إجبار التطبيق على طلب تسجيل دخول جديد
-      } else {
-        setIsDriveConnected(!!storedToken);
-      }
-    };
-    checkConnection();
-  }, []);
 
   const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
     try {
@@ -105,48 +83,6 @@ const Settings: React.FC = () => {
     setGeneratedAdminCode(code);
     triggerHaptic(ImpactStyle.Medium);
   };
-
-  // Google Drive Setup
-  useEffect(() => {
-    const initGoogleAuth = () => {
-      if ((window as any).google) {
-        try {
-          if (!isConfigured) {
-             console.warn("Google Client ID is missing.");
-             return;
-          }
-
-          const client = (window as any).google.accounts.oauth2.initTokenClient({
-            client_id: DEFAULT_CLIENT_ID,
-            scope: 'https://www.googleapis.com/auth/drive.file',
-            callback: (response: any) => {
-              if (response.access_token) {
-                // Save token and the current Client ID
-                localStorage.setItem('drive_token', response.access_token);
-                localStorage.setItem('last_used_client_id', DEFAULT_CLIENT_ID);
-                setIsDriveConnected(true);
-                setIsSyncing(false);
-                alert("تم الربط بسحابة Google Drive بنجاح!");
-              }
-            },
-          });
-          setTokenClient(client);
-        } catch (e) {
-          console.error("GSI Init Error:", e);
-        }
-      }
-    };
-    if (!(window as any).google) {
-      const script = document.createElement('script');
-      script.src = "https://accounts.google.com/gsi/client";
-      script.async = true;
-      script.defer = true;
-      script.onload = initGoogleAuth;
-      document.body.appendChild(script);
-    } else {
-      initGoogleAuth();
-    }
-  }, [isConfigured]);
 
   const handleManualExport = async () => {
       triggerHaptic();
@@ -238,110 +174,12 @@ const Settings: React.FC = () => {
     updateUserProfile(tempUserName, tempStoreName);
     alert("تم تحديث البروفايل ✅");
   };
-
-  const handleDriveLogin = () => {
-    triggerHaptic();
-    if (!isConfigured) {
-       alert("لم يتم إعداد مفتاح Google Client ID.\nيرجى إضافته في Vercel وعمل Redeploy.");
-       return;
-    }
-    if (!tokenClient) {
-       // Retry init if client is missing but configured (rare case)
-       window.location.reload(); 
-       return;
-    }
-    if (tokenClient) {
-      setIsSyncing(true);
-      tokenClient.requestAccessToken();
-    }
-  };
-
-  const handleDriveLogout = () => {
-    if (confirm("هل تريد فصل حساب جوجل درايف؟")) {
-      localStorage.removeItem('drive_token');
-      localStorage.removeItem('last_used_client_id'); // Clear Client ID tracking too
-      setIsDriveConnected(false);
-      alert("تم فصل الحساب بنجاح.");
-    }
-  };
-
-  const handleCloudBackup = async () => {
-     triggerHaptic(ImpactStyle.Medium);
-    const token = localStorage.getItem('drive_token');
-    if (!token) { handleDriveLogin(); return; }
-    setIsSyncing(true);
-    setSyncStatus('uploading');
-    try {
-      const data = exportData();
-      const metadata = { name: `smart_cash_pro_backup_${new Date().toLocaleDateString()}.json`, mimeType: 'application/json' };
-      const form = new FormData();
-      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-      form.append('file', new Blob([data], { type: 'application/json' }));
-      const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: form,
-      });
-      if (response.ok) {
-        setSyncStatus('success');
-        const now = new Date().toLocaleString('ar-EG');
-        setLastCloudBackup(now);
-        alert("تم رفع النسخة الاحتياطية للسحابة ✅");
-      } else {
-        const err = await response.json();
-        console.error("Backup Error", err);
-        if (response.status === 401 || response.status === 403) {
-            alert("انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.");
-            handleDriveLogout();
-        } else {
-            setSyncStatus('error');
-        }
-      }
-    } catch (error) {
-      setSyncStatus('error');
-    } finally {
-      setIsSyncing(false);
-      setTimeout(() => setSyncStatus('idle'), 2000);
-    }
-  };
-
-  const handleCloudRestore = async () => {
+  
+  const handleCloudRestoreClick = async () => {
     triggerHaptic(ImpactStyle.Medium);
-    const token = localStorage.getItem('drive_token');
-    if (!token) { handleDriveLogin(); return; }
-    setIsSyncing(true);
-    setSyncStatus('downloading');
-    try {
-      const response = await fetch('https://www.googleapis.com/drive/v3/files?q=name contains "smart_cash_pro_backup"&orderBy=createdTime desc&pageSize=1', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (!response.ok) {
-         if (response.status === 401 || response.status === 403) {
-             alert("انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول.");
-             handleDriveLogout();
-             return;
-         }
-         throw new Error("API Error");
-      }
-
-      const data = await response.json();
-      if (data.files?.length > 0) {
-        const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const content = await fileRes.text();
-        setShowImportConfirm(content);
-        setSyncStatus('success');
-      } else {
-        alert("لا توجد نسخ سحابية محفوظة.");
-        setSyncStatus('error');
-      }
-    } catch (error) {
-      setSyncStatus('error');
-    } finally {
-      setIsSyncing(false);
-      setTimeout(() => setSyncStatus('idle'), 2000);
+    const content = await cloudRestore();
+    if (content) {
+      setShowImportConfirm(content);
     }
   };
 
@@ -381,7 +219,6 @@ const Settings: React.FC = () => {
         </div>
       </section>
 
-      {/* قسم مميزات النسخة البرو */}
       <section className="space-y-3">
         <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
           <Zap size={14} className="text-amber-500" /> الباقة والمميزات
@@ -407,7 +244,6 @@ const Settings: React.FC = () => {
         </div>
       </section>
 
-      {/* مودال التفعيل */}
       {showProModal && (
         <div className="fixed inset-0 z-[500] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-white rounded-[3rem] p-8 w-full max-w-sm text-center space-y-6 shadow-2xl scale-in-center border border-slate-100">
@@ -452,10 +288,9 @@ const Settings: React.FC = () => {
         </div>
       )}
 
-      {/* باقي الأزرار ... */}
       <section className="space-y-3">
         <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
-          <Database size={14} className="text-purple-500" /> النسخ الاحتياطي الذكي
+          <Database size={14} className="text-purple-500" /> النسخ الاحتياطي المحلي
         </h3>
         <div className="bg-white rounded-[2.5rem] p-6 border border-slate-100 shadow-sm grid grid-cols-2 gap-3">
            <button onClick={handleManualExport} className="flex flex-col items-center justify-center p-5 bg-slate-50 border border-slate-100 rounded-3xl gap-2 active:scale-95 transition-all group">
@@ -480,7 +315,6 @@ const Settings: React.FC = () => {
         </div>
       </section>
 
-      {/* المزامنة السحابية */}
       <section className="space-y-3">
         <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
           <Cloud size={14} className="text-blue-500" /> المزامنة السحابية
@@ -493,7 +327,6 @@ const Settings: React.FC = () => {
                   <p className="text-[10px] text-blue-800 font-bold leading-relaxed">اربط حسابك الآن لتفعيل النسخة الاحتياطية السحابية وضمان عدم ضياع بياناتك أبداً.</p>
                </div>
                
-               {/* تحذير في حال لم يتم إعداد المفتاح بشكل صحيح */}
                {!isConfigured && (
                   <div className="bg-red-50 p-3 rounded-2xl border border-red-100 text-center animate-pulse">
                       <p className="text-[10px] font-black text-red-600">⚠️ تنبيه: لم يتم التعرف على مفتاح الربط</p>
@@ -501,7 +334,7 @@ const Settings: React.FC = () => {
                   </div>
                )}
 
-               <button onClick={handleDriveLogin} disabled={isSyncing} className="w-full flex items-center justify-center gap-3 py-5 bg-slate-50 border border-slate-100 rounded-2xl text-slate-600 font-black text-sm active:scale-95 transition-transform">
+               <button onClick={() => driveLogin()} disabled={isSyncing} className="w-full flex items-center justify-center gap-3 py-5 bg-slate-50 border border-slate-100 rounded-2xl text-slate-600 font-black text-sm active:scale-95 transition-transform">
                  {isSyncing ? <RefreshCw className="animate-spin" size={18} /> : <LogIn size={18} />} ربط حساب Google Drive
                </button>
              </div>
@@ -527,16 +360,16 @@ const Settings: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <button onClick={handleDriveLogout} className="p-2 text-slate-300 hover:text-red-500 transition-colors">
+                  <button onClick={() => driveLogout()} className="p-2 text-slate-300 hover:text-red-500 transition-colors">
                     <LogOut size={18} />
                   </button>
                </div>
                <div className="grid grid-cols-2 gap-3">
-                  <button onClick={handleCloudBackup} disabled={isSyncing} className="flex flex-col items-center justify-center p-5 bg-emerald-600 text-white rounded-3xl gap-2 active:scale-95 shadow-xl shadow-emerald-100 transition-all">
+                  <button onClick={() => cloudBackup()} disabled={isSyncing} className="flex flex-col items-center justify-center p-5 bg-emerald-600 text-white rounded-3xl gap-2 active:scale-95 shadow-xl shadow-emerald-100 transition-all">
                     <Upload size={18} />
                     <span className="text-[10px] font-black uppercase tracking-widest">رفع نسخة</span>
                   </button>
-                  <button onClick={handleCloudRestore} disabled={isSyncing} className="flex flex-col items-center justify-center p-5 bg-slate-100 text-slate-600 rounded-3xl gap-2 active:scale-95 border border-slate-200 transition-all">
+                  <button onClick={handleCloudRestoreClick} disabled={isSyncing} className="flex flex-col items-center justify-center p-5 bg-slate-100 text-slate-600 rounded-3xl gap-2 active:scale-95 border border-slate-200 transition-all">
                     <Download size={18} />
                     <span className="text-[10px] font-black uppercase tracking-widest">تحميل نسخة</span>
                   </button>
@@ -545,59 +378,90 @@ const Settings: React.FC = () => {
            )}
         </div>
       </section>
+      
+      {isDriveConnected && (
+        <section className="space-y-3">
+            <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
+              <Settings2 size={14} className="text-green-500" /> النسخ الاحتياطي التلقائي
+            </h3>
+            <div className="bg-white rounded-[2.5rem] p-6 border border-slate-100 shadow-sm space-y-4">
+                <p className="text-[10px] text-slate-500 font-bold leading-relaxed text-center">
+                    سيقوم التطبيق تلقائياً برفع نسخة احتياطية إلى Google Drive عند فتح التطبيق إذا مر الوقت المحدد.
+                </p>
+                <select 
+                    value={autoBackupInterval} 
+                    onChange={(e) => updateAutoBackupSettings(e.target.value as any)}
+                    className="w-full p-4 rounded-2xl bg-slate-50 border border-slate-100 text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none transition-all shadow-sm"
+                >
+                    <option value="off">إيقاف</option>
+                    <option value="daily">يومياً</option>
+                    <option value="weekly">أسبوعياً</option>
+                </select>
+                {lastAutoBackup && autoBackupInterval !== 'off' && (
+                    <p className="text-center text-[10px] font-bold text-slate-400">
+                        آخر نسخة تلقائية: {new Date(lastAutoBackup).toLocaleString('ar-EG')}
+                    </p>
+                )}
+            </div>
+        </section>
+      )}
 
-      {/* لوحة تحكم المطور */}
+      <section className="space-y-3">
+        <h3 className="font-bold text-slate-800 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
+          <HelpCircle size={14} className="text-green-500" /> الدعم والمساعدة
+        </h3>
+        <div className="bg-white rounded-[2.5rem] p-4 border border-slate-100 shadow-sm">
+           <button onClick={onOpenUserGuide} className="w-full flex items-center justify-between p-4 hover:bg-slate-50 rounded-2xl transition-colors">
+              <div className="flex items-center gap-3">
+                 <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-500">
+                    <BookOpen size={20} />
+                 </div>
+                 <div>
+                    <p className="font-bold text-sm text-slate-800">دليل المستخدم المفصل</p>
+                    <p className="text-[10px] text-slate-400 font-medium">شرح لكل أزرار ووظائف التطبيق</p>
+                 </div>
+              </div>
+              <ChevronLeft size={20} className="text-slate-300" />
+           </button>
+        </div>
+      </section>
+
       {devMode && (
         <section className="bg-slate-800 rounded-[2rem] p-6 text-white space-y-4 shadow-xl border border-slate-700 mt-6 animate-in slide-in-from-bottom-10">
           <div className="flex items-center gap-2 text-emerald-400 mb-2">
             <Terminal size={20} />
             <h3 className="font-black text-sm uppercase tracking-widest">مولد الأكواد (Admin)</h3>
           </div>
-          
           <div className="space-y-2">
             <label className="text-[10px] font-bold text-slate-400 uppercase">معرف جهاز العميل (Client ID)</label>
-            <input 
-              type="text" 
-              value={adminInputId}
-              onChange={(e) => setAdminInputId(e.target.value)}
-              placeholder="الصق المعرف هنا..."
-              className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-emerald-500 outline-none"
-            />
+            <input type="text" value={adminInputId} onChange={(e) => setAdminInputId(e.target.value)} placeholder="الصق المعرف هنا..." className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-emerald-500 outline-none"/>
           </div>
-
-          <button 
-            onClick={handleGenerateCode}
-            className="w-full py-3 bg-emerald-600 rounded-xl font-bold text-xs hover:bg-emerald-500 transition-colors"
-          >
-            توليد كود التفعيل
-          </button>
-
+          <button onClick={handleGenerateCode} className="w-full py-3 bg-emerald-600 rounded-xl font-bold text-xs hover:bg-emerald-500 transition-colors">توليد كود التفعيل</button>
           {generatedAdminCode && (
             <div className="bg-black/30 p-4 rounded-xl border border-white/10 text-center space-y-2 animate-in fade-in duration-300">
               <p className="text-[9px] text-slate-400 uppercase">كود التفعيل لهذا الجهاز</p>
               <p className="text-xl font-mono font-black text-amber-400 tracking-widest select-all">{generatedAdminCode}</p>
-              <button 
-                onClick={() => { navigator.clipboard.writeText(generatedAdminCode); triggerHaptic(); }}
-                className="text-[10px] text-emerald-400 font-bold flex items-center justify-center gap-1 hover:text-white"
-              >
-                <Copy size={12} /> نسخ الكود
-              </button>
+              <button onClick={() => { navigator.clipboard.writeText(generatedAdminCode); triggerHaptic(); }} className="text-[10px] text-emerald-400 font-bold flex items-center justify-center gap-1 hover:text-white"><Copy size={12} /> نسخ الكود</button>
             </div>
           )}
+          <div className="pt-4 mt-4 border-t border-slate-700">
+            <div className="flex items-center gap-2 text-amber-400 mb-2">
+                <ShieldQuestion size={20} />
+                <h3 className="font-black text-sm uppercase tracking-widest">بيانات التشخيص</h3>
+            </div>
+            <div className="bg-black/30 p-3 rounded-xl border border-white/10 text-left space-y-1">
+                <p className="text-[9px] text-slate-400 uppercase">Google Client ID المستخدم حالياً:</p>
+                <p className="text-xs font-mono text-slate-300 break-all select-all">{googleClientId}</p>
+            </div>
+          </div>
         </section>
       )}
 
-      {/* Danger Zone: Factory Reset */}
       <section className="space-y-3 pt-6 border-t border-slate-200 mt-8">
-         <h3 className="font-bold text-red-600 text-xs flex items-center gap-2 uppercase tracking-widest px-1">
-           <ShieldAlert size={14} /> منطقة الخطر
-         </h3>
-         <button onClick={handleFactoryReset} className="w-full py-4 bg-red-50 text-red-600 border border-red-100 rounded-2xl font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all">
-            <Trash2 size={16} /> ضبط المصنع (حذف كل البيانات)
-         </button>
+         <h3 className="font-bold text-red-600 text-xs flex items-center gap-2 uppercase tracking-widest px-1"><ShieldAlert size={14} /> منطقة الخطر</h3>
+         <button onClick={handleFactoryReset} className="w-full py-4 bg-red-50 text-red-600 border border-red-100 rounded-2xl font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all"><Trash2 size={16} /> ضبط المصنع (حذف كل البيانات)</button>
       </section>
 
-      {/* مودال مميزات النسخة البرو */}
       {showFeaturesModal && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-white rounded-[3rem] p-8 w-full max-w-sm space-y-6 shadow-2xl scale-in-center overflow-y-auto max-h-[85vh] custom-scrollbar">
@@ -606,29 +470,16 @@ const Settings: React.FC = () => {
                <button onClick={() => setShowFeaturesModal(false)} className="p-2 text-slate-300 hover:text-slate-800 transition-colors"><X size={28}/></button>
              </div>
              <div className="space-y-5 text-right">
-                <div className="flex items-start gap-4 p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
-                   <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-emerald-600 flex-shrink-0 shadow-sm border border-emerald-100"><Infinity size={20} /></div>
-                   <div><h4 className="text-sm font-black text-emerald-900 mb-1">محافظ غير محدودة</h4><p className="text-[10px] text-emerald-700 leading-relaxed font-bold">إضافة عدد لا نهائي من محافظ فودافون، اتصالات، وأورانج بدون أي قيود تجريبية.</p></div>
-                </div>
-                <div className="flex items-start gap-4 p-4 bg-blue-50 rounded-2xl border border-blue-100">
-                   <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-600 flex-shrink-0 shadow-sm border border-blue-100"><Server size={20} /></div>
-                   <div><h4 className="text-sm font-black text-blue-900 mb-1">المزامنة السحابية</h4><p className="text-[10px] text-blue-700 leading-relaxed font-bold">حفظ بياناتك تلقائياً على Google Drive واسترجاعها في أي وقت ومن أي جهاز أندرويد.</p></div>
-                </div>
-                <div className="flex items-start gap-4 p-4 bg-purple-50 rounded-2xl border border-purple-100">
-                   <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-purple-600 flex-shrink-0 shadow-sm border border-purple-100"><BarChart4 size={20} /></div>
-                   <div><h4 className="text-sm font-black text-purple-900 mb-1">تقارير وتحليلات متقدمة</h4><p className="text-[10px] text-purple-700 leading-relaxed font-bold">تقارير وردية مفصلة للأرباح، وحجم التداول السنوي، وتحليل استهلاك الحدود الذكي.</p></div>
-                </div>
-                <div className="flex items-start gap-4 p-4 bg-amber-50 rounded-2xl border border-amber-100">
-                   <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-amber-600 flex-shrink-0 shadow-sm border border-amber-100"><Headphones size={20} /></div>
-                   <div><h4 className="text-sm font-black text-amber-900 mb-1">دعم فني وتحديثات</h4><p className="text-[10px] text-amber-700 leading-relaxed font-bold">أولوية في الحصول على التحديثات الأمنية الجديدة والمساعدة الفنية عبر واتساب.</p></div>
-                </div>
+                <div className="flex items-start gap-4 p-4 bg-emerald-50 rounded-2xl border border-emerald-100"><div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-emerald-600 flex-shrink-0 shadow-sm border border-emerald-100"><Infinity size={20} /></div><div><h4 className="text-sm font-black text-emerald-900 mb-1">محافظ غير محدودة</h4><p className="text-[10px] text-emerald-700 leading-relaxed font-bold">إضافة عدد لا نهائي من محافظ فودافون، اتصالات، وأورانج بدون أي قيود تجريبية.</p></div></div>
+                <div className="flex items-start gap-4 p-4 bg-blue-50 rounded-2xl border border-blue-100"><div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-600 flex-shrink-0 shadow-sm border border-blue-100"><Server size={20} /></div><div><h4 className="text-sm font-black text-blue-900 mb-1">المزامنة السحابية</h4><p className="text-[10px] text-blue-700 leading-relaxed font-bold">حفظ بياناتك تلقائياً على Google Drive واسترجاعها في أي وقت ومن أي جهاز أندرويد.</p></div></div>
+                <div className="flex items-start gap-4 p-4 bg-purple-50 rounded-2xl border border-purple-100"><div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-purple-600 flex-shrink-0 shadow-sm border border-purple-100"><BarChart4 size={20} /></div><div><h4 className="text-sm font-black text-purple-900 mb-1">تقارير وتحليلات متقدمة</h4><p className="text-[10px] text-purple-700 leading-relaxed font-bold">تقارير وردية مفصلة للأرباح، وحجم التداول السنوي، وتحليل استهلاك الحدود الذكي.</p></div></div>
+                <div className="flex items-start gap-4 p-4 bg-amber-50 rounded-2xl border border-amber-100"><div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-amber-600 flex-shrink-0 shadow-sm border border-amber-100"><Headphones size={20} /></div><div><h4 className="text-sm font-black text-amber-900 mb-1">دعم فني وتحديثات</h4><p className="text-[10px] text-amber-700 leading-relaxed font-bold">أولوية في الحصول على التحديثات الأمنية الجديدة والمساعدة الفنية عبر واتساب.</p></div></div>
              </div>
              <button onClick={() => { triggerHaptic(); setShowFeaturesModal(false); }} className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-transform">فهمت، شكراً لك</button>
           </div>
         </div>
       )}
 
-      {/* مودال PIN المطور */}
       {showPinPrompt && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-black/90 backdrop-blur-xl animate-in fade-in duration-300">
           <div className="bg-slate-900 rounded-[3rem] p-8 w-full max-w-sm text-center space-y-6 shadow-2xl border border-white/5 scale-in-center">
@@ -642,7 +493,6 @@ const Settings: React.FC = () => {
         </div>
       )}
 
-      {/* مودال تأكيد الاستيراد */}
       {showImportConfirm && (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-white rounded-[3rem] p-8 w-full max-w-sm text-center space-y-6 shadow-2xl scale-in-center">
@@ -659,10 +509,7 @@ const Settings: React.FC = () => {
 
       <div className="pt-12 pb-4 flex flex-col items-center justify-center">
          <div onClick={handleDevTap} className="bg-white px-6 py-4 rounded-[2rem] flex flex-col items-center gap-1 shadow-sm border border-slate-100 active:scale-95 transition-all cursor-pointer">
-            <div className="flex items-center gap-2 text-emerald-600">
-               <Award size={16} className="text-amber-500 fill-amber-500" />
-               <span className="text-xs font-black tracking-widest uppercase tracking-tighter">Munther Software</span>
-            </div>
+            <div className="flex items-center gap-2 text-emerald-600"><Award size={16} className="text-amber-500 fill-amber-500" /><span className="text-xs font-black tracking-widest uppercase tracking-tighter">Munther Software</span></div>
             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-[0.1em]">Copyright 2025</p>
          </div>
       </div>
